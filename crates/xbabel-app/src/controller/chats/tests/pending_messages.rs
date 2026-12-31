@@ -6,7 +6,7 @@ use crate::controller::call_transcript::fixture::InCall;
 use crate::controller::chats::PendingMark;
 use std::cell::Cell;
 use xbabel_core::{
-    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ProviderError,
+    ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ProviderError, SendAttempt,
 };
 
 const ADA: &str = "19:ada_me@unq.gbl.spaces";
@@ -15,6 +15,8 @@ const ADA: &str = "19:ada_me@unq.gbl.spaces";
 #[derive(Default)]
 struct Held {
     started: RefCell<Vec<(ChatActionTicket, ChatAction)>>,
+    /// The try each started send was.
+    attempts: RefCell<Vec<SendAttempt>>,
     finished: RefCell<Vec<FinishedChatAction>>,
     blocking_sends: Cell<u32>,
     /// What a later history read answers in place of the first lines.
@@ -125,6 +127,15 @@ impl ChatProvider for HoldingSends {
         let ticket = ChatActionTicket::next();
         started.push((ticket, action));
         Some(ticket)
+    }
+
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        self.held.attempts.borrow_mut().push(attempt.clone());
+        self.begin_chat_action(action)
     }
 
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
@@ -499,6 +510,53 @@ fn a_retried_send_the_provider_accepts_becomes_the_confirmed_line() {
 
     assert_eq!(line_id_of(&hub, "ping"), "m-7");
     assert_eq!(shown(&hub), vec![("ping".to_string(), None)]);
+}
+
+#[test]
+fn a_retry_names_the_message_of_the_first_try() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    for text in ["ping", "pong"] {
+        hub.send_open_text(ADA, text).expect("send starts");
+        held.refuse(text, "no answer");
+        hub.poll_chat_actions();
+    }
+    hub.retry_pending_message(&line_id_of(&hub, "ping"));
+    held.refuse("ping", "no answer");
+    hub.poll_chat_actions();
+    hub.retry_pending_message(&line_id_of(&hub, "ping"));
+
+    let attempts = held.attempts.borrow();
+    let [ping, pong, second, third] = &attempts[..] else {
+        panic!("{attempts:?}");
+    };
+    assert!(!ping.is_retry() && !pong.is_retry());
+    assert_ne!(ping.message_id(), pong.message_id());
+    assert_eq!((second, third), (&ping.again(), &ping.again()));
+}
+
+/// The first try arrived, so the live copy stands beside the line marked as not sent.
+#[test]
+fn a_retry_that_finds_its_message_leaves_one_line_without_a_mark() {
+    let (mut hub, held) = hub_with_open_ada(Vec::new());
+    hub.send_open_text(ADA, "ping").expect("send starts");
+    held.refuse("ping", "no answer");
+    hub.poll_chat_actions();
+    let copy = ChatLine::plain("m-7", "ping").with_from_self(true);
+    hub.deliver_chat_line(&AccountId("teams-org".into()), ADA, copy);
+
+    let pending = |hub: &HubController| {
+        let lines = hub.open_thread().expect("open").lines.clone();
+        lines
+            .into_iter()
+            .map(|line| line.id)
+            .find(|id| hub.pending_message_offers_retry(id))
+    };
+    hub.retry_pending_message(&pending(&hub).expect("not sent"));
+    held.confirm("ping", "m-7");
+    hub.poll_chat_actions();
+
+    assert_eq!(shown(&hub), vec![("ping".to_string(), None)]);
+    assert_eq!(line_id_of(&hub, "ping"), "m-7");
 }
 
 #[test]

@@ -852,6 +852,14 @@ impl HubController {
             codes::NO_INCOMING_TO_DECLINE => "No incoming call to decline",
             codes::TRANSPORT_NOT_CONNECTED if german => "Calling-Transport nicht verbunden",
             codes::TRANSPORT_NOT_CONNECTED => "Calling transport not connected",
+            codes::DENIED_FROM_LOBBY if german => "Du wurdest nicht ins Meeting gelassen",
+            codes::DENIED_FROM_LOBBY => "You were not let into the meeting",
+            codes::LOBBY_TIMED_OUT if german => "Niemand hat dich rechtzeitig aus der Lobby geholt",
+            codes::LOBBY_TIMED_OUT => "Nobody let you in from the lobby in time",
+            codes::MEETING_FULL if german => "Das Meeting ist voll",
+            codes::MEETING_FULL => "The meeting is full",
+            codes::LOBBY_FULL if german => "Die Lobby ist voll",
+            codes::LOBBY_FULL => "The lobby is full",
             _ => return None,
         })
     }

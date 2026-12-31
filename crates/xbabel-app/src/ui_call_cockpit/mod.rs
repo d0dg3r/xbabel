@@ -1,14 +1,20 @@
+mod alone_bar;
 mod chat_column;
 pub(crate) mod dial;
 mod dock_menus;
+mod drawn_tiles;
+mod held_call_bar;
 mod hold;
 pub(crate) mod jitsi_wait;
 mod lobby_bar;
 mod lobby_wait;
 mod media;
+mod notice_bar;
+mod room_sound_bar;
 mod share_frame;
 mod share_question_bar;
 mod tile_marks;
+mod timer_bar;
 mod widgets;
 
 pub(crate) use chat_column::CockpitUiState;
@@ -361,6 +367,7 @@ mod tests {
         let tile = controller::CallRemoteTile {
             participant_id: "8:orgid:ada".into(),
             display_name: "Ada Lovelace".into(),
+            origin_mark: None,
             image: None,
             video_key: VideoKey::Participant("8:orgid:ada".into()),
             has_video: true,
@@ -405,6 +412,7 @@ mod tests {
         let tile = controller::CallRemoteTile {
             participant_id: "8:orgid:ada".into(),
             display_name: "Ada Lovelace".into(),
+            origin_mark: None,
             image: None,
             video_key: VideoKey::Participant("8:orgid:ada".into()),
             has_video: false,

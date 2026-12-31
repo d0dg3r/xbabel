@@ -1,5 +1,6 @@
 //! Capability contracts implemented by built-in providers and IPC plugin bridges.
 
+use crate::SendAttempt;
 use crate::chat_action::{
     ChatAction, ChatActionTicket, FinishedChatAction, MessageActionSupport, ResultWaker,
 };
@@ -232,6 +233,11 @@ pub trait ChatProvider {
         false
     }
 
+    /// Somebody new started this **Conversation**, and it waits for a yes or a no.
+    fn conversation_is_request(&self, _conversation_id: &str) -> bool {
+        false
+    }
+
     /// Epoch seconds of the latest message, when the Provider already has that time.
     fn latest_message_epoch_secs(&self, _conversation_id: &str) -> Option<i64> {
         None
@@ -280,6 +286,16 @@ pub trait ChatProvider {
     /// caller; a send shows as not sent, another action fails as unsupported.
     fn begin_chat_action(&mut self, _action: ChatAction) -> Option<ChatActionTicket> {
         None
+    }
+
+    /// Start `action`, a send, as this try of its message. A **Provider** that can look the
+    /// message up sends nothing when an earlier try arrived; the default just sends.
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        _attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        self.begin_chat_action(action)
     }
 
     /// The message actions the **Hub** may offer on this **Provider**'s messages. The same for
@@ -561,6 +577,12 @@ pub trait CallProvider {
         Err(ProviderError::unsupported("send_meeting_chat"))
     }
 
+    /// Join while the room has its own microphone and speaker: this computer starts muted and
+    /// plays nothing, see `CallCommand::SetRoomSound`.
+    fn join_meeting_with_room_sound(&mut self, _meeting_url: &str) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("join_meeting_with_room_sound"))
+    }
+
     /// Place an outgoing `Call` with explicit Audio or Video start. Defaults to `place_call` for Audio.
     fn place_call_with_media(
         &mut self,
@@ -593,6 +615,12 @@ pub trait CallProvider {
     /// Take one queued incoming ring without discarding other `CallEvent`s.
     fn take_incoming_offer(&mut self) -> Option<IncomingCallOffer> {
         None
+    }
+
+    /// The page of this Provider plays the ringback of a **Call** it placed, so the **Hub** stays
+    /// quiet. Default providers have no page.
+    fn page_plays_ringback(&self) -> bool {
+        false
     }
 
     /// The page call was open and is now gone. Default providers have no page.

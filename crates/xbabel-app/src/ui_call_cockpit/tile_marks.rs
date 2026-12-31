@@ -51,6 +51,20 @@ pub(super) fn reaction_badge(glyph: &'static str, bg: Rgba, border: Rgba) -> Div
         .child(glyph)
 }
 
+/// «Extern», «Gast» or «Nicht verifiziert» behind a name. The border keeps it apart from the
+/// name: anybody can type «(Extern)» into theirs.
+pub(super) fn origin_badge(mark: &'static str, color: Rgba) -> Div {
+    div()
+        .flex_none()
+        .px_1()
+        .rounded_sm()
+        .border_1()
+        .border_color(color)
+        .text_size(px(10.))
+        .text_color(color)
+        .child(mark)
+}
+
 pub(super) fn mic_off_icon(color: Rgba) -> Svg {
     svg()
         .path(surface::LucideIcon::MicOff.asset_path())
@@ -69,6 +83,7 @@ mod tests {
         controller::CallRemoteTile {
             participant_id: "b7c41d02".into(),
             display_name: "Browser".into(),
+            origin_mark: None,
             image: None,
             video_key: VideoKey::Participant("b7c41d02".into()),
             has_video: true,

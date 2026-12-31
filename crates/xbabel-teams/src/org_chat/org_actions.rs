@@ -5,6 +5,8 @@
 //! load does) and `take_finished_chat_actions` settles what landed.
 
 use super::*;
+use crate::send_once::SendOnce;
+use crate::voice_message::post_voice_message;
 use xbabel_core::{
     ChatAction, ChatActionOutcome, ChatActionTicket, FinishedChatAction, ResultWaker,
     catch_action_panic,
@@ -70,7 +72,11 @@ impl OrgBackgroundActions {
 
 impl TeamsOrgLibraryChat {
     /// Start `action`; its chatsvc call runs on a worker thread, never on the caller.
-    pub(super) fn begin_action(&mut self, action: ChatAction) -> ChatActionTicket {
+    pub(super) fn begin_action(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> ChatActionTicket {
         let background = Arc::clone(&self.background_actions);
         let ticket = ChatActionTicket::next();
         if let Err(err) = self.check_action(&action) {
@@ -84,7 +90,7 @@ impl TeamsOrgLibraryChat {
             self.begin_older_load(ticket, conversation_id);
             return ticket;
         }
-        let Some((runtime, call)) = self.action_call(&action) else {
+        let Some((runtime, call)) = self.action_call(&action, attempt) else {
             let result = self.settle_action(&action, Reached::Locally);
             background.land(Landed::Settled(FinishedChatAction { ticket, result }));
             return ticket;
@@ -145,7 +151,7 @@ impl TeamsOrgLibraryChat {
         action: ChatAction,
     ) -> Result<ChatActionOutcome, ProviderError> {
         self.check_action(&action)?;
-        let reached = match self.action_call(&action) {
+        let reached = match self.action_call(&action, &SendAttempt::first()) {
             Some((runtime, call)) => Reached::Chatsvc {
                 message_id: run_on_runtime(&runtime, call)?,
             },
@@ -176,9 +182,13 @@ impl TeamsOrgLibraryChat {
     }
 
     /// The chatsvc call of `action`, or `None` when it has none on this provider.
-    fn action_call(&self, action: &ChatAction) -> Option<(tokio::runtime::Handle, OrgActionCall)> {
+    fn action_call(
+        &self,
+        action: &ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<(tokio::runtime::Handle, OrgActionCall)> {
         let paging = self.paging.as_ref()?;
-        let transport = paging.transport.clone();
+        let transport = SendOnce::new(paging.transport.clone(), attempt.clone());
         let region = paging.region.clone();
         let display_name = self.display_name.clone();
         let call = match action.clone() {
@@ -226,6 +236,40 @@ impl TeamsOrgLibraryChat {
                 .await
                 .map(Some)
             }),
+            ChatAction::SendVoice {
+                conversation_id,
+                clip,
+            } => {
+                let live = self.live_directory.clone()?;
+                org_call(move || async move {
+                    let url = live.transport.upload_voice(
+                        &live.runtime,
+                        &conversation_id,
+                        &clip.bytes,
+                    )?;
+                    post_voice_message(
+                        Messages::with_transport(transport, &region),
+                        &conversation_id,
+                        &url,
+                        clip.seconds,
+                        &display_name,
+                    )
+                    .await
+                    .map(Some)
+                })
+            }
+            ChatAction::AnswerChatRequest {
+                conversation_id,
+                accept,
+            } => {
+                let live = self.live_directory.clone()?;
+                let answer = self.chat_request_answer(&conversation_id, accept)?;
+                org_call(move || async move {
+                    live.transport
+                        .answer_chat_request(&live.runtime, answer)
+                        .map(|()| None)
+                })
+            }
             ChatAction::MarkRead { conversation_id } => {
                 let last_arrival_ms = self.last_arrival_ms(&conversation_id).unwrap_or(0);
                 org_call(move || async move {
@@ -317,9 +361,24 @@ impl TeamsOrgLibraryChat {
             ChatAction::SendReply { .. } if !networked => {
                 Err(ProviderError::unsupported("send_reply"))
             }
-            ChatAction::SendMention { .. } | ChatAction::SendReply { .. } => {
-                Ok(posted_or_done(posted))
+            ChatAction::SendVoice { .. } if !networked => {
+                Err(ProviderError::unsupported("send_voice"))
             }
+            ChatAction::AnswerChatRequest { .. } if !networked => {
+                Err(ProviderError::unsupported("answer_chat_request"))
+            }
+            ChatAction::AnswerChatRequest {
+                conversation_id,
+                accept,
+            } => {
+                if *accept {
+                    self.note_accepted_request(conversation_id);
+                }
+                Ok(ChatActionOutcome::Done)
+            }
+            ChatAction::SendMention { .. }
+            | ChatAction::SendReply { .. }
+            | ChatAction::SendVoice { .. } => Ok(posted_or_done(posted)),
             ChatAction::MarkRead { conversation_id } => {
                 if !self.marked_read.contains(conversation_id) {
                     self.marked_read.push(conversation_id.clone());

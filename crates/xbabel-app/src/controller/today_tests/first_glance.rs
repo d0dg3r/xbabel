@@ -271,7 +271,7 @@ fn today_agenda_inspector_join_stays_on_today() {
     assert!(details.contains("insp-join"));
     assert!(details.contains("join_meeting"));
     let join = stage
-        .split("fn join_meeting")
+        .split("fn join_meeting(")
         .nth(1)
         .expect("Join")
         .split("fn toggle_stage_mute")

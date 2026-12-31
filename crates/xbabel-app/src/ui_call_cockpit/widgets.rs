@@ -509,6 +509,10 @@ impl XbabelHubView {
                         },
                         cx,
                     ))
+                    .children(chip.origin_mark.map(|mark| {
+                        let color = surface_rgba(surface::ObsidianText::Secondary.color());
+                        super::tile_marks::origin_badge(mark, color)
+                    }))
             }))
     }
 

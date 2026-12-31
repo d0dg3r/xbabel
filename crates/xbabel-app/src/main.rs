@@ -4,6 +4,7 @@ mod avatar_worker;
 mod babelfish;
 mod call_pictures;
 mod computer_call_devices;
+mod computer_voice;
 mod controller;
 mod frame_probe;
 mod hub_assets;
@@ -51,8 +52,7 @@ use process_cmd::{
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use shell_window::{apply_hub_window_on_shell, apply_status_notifier_clicks, withdraw_hub_window};
-use std::cell::Cell;
-use std::time::Duration as StdDuration;
+use std::{cell::Cell, time::Duration as StdDuration};
 use surface::parse_hex_color;
 use xbabel_calendar::caldav::{CalDavPreset, discover_caldav_sources};
 use xbabel_calendar::google::{
@@ -559,15 +559,6 @@ impl XbabelHubView {
         .detach();
 
         view
-    }
-
-    pub(crate) fn sync_call_pictures(&mut self, cx: &mut Context<Self>) {
-        let mut drop_hook = call_pictures::GpuiAppImageDrop(cx);
-        self.hub.flush_call_pictures(
-            &mut self.call_pictures,
-            std::time::Instant::now(),
-            &mut drop_hook,
-        );
     }
 
     fn step_size(&self, step: surface::ShellStep) -> u16 {

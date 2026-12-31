@@ -7,21 +7,23 @@ use std::sync::{Arc, Mutex};
 
 use chatsvc::messages::{ConversationRef, MessageTransport, Messages};
 use chatsvc::personal::{
-    PEOPLE_SEARCH_USERS, PersonalCookieTransport, PersonalOperation, PersonalProtocol,
-    fetch_messages,
+    PersonalCookieTransport, PersonalOperation, PersonalProtocol, fetch_messages,
 };
-use serde_json::{Value, json};
-use session::{Method, Request};
+use serde_json::json;
 use xbabel_core::{
-    AccountId, ChannelSummary, ChatAction, ChatActionTicket, ChatLine, ChatProvider, ContextKind,
-    ConversationKind, ConversationSummary, DirectoryPerson, FinishedChatAction,
-    MessageActionSupport, Participant, PresenceStatus, ProviderError, ProviderErrorKind,
-    ReadReceipt, ScheduledMessage, SessionHealth, TypingHint,
+    AccountId, ChannelSummary, ChatAction, ChatActionTicket, ChatLine, ChatProvider,
+    ConversationSummary, DirectoryPerson, FinishedChatAction, MessageActionSupport, Participant,
+    PresenceStatus, ProviderError, ReadReceipt, ScheduledMessage, SendAttempt, SessionHealth,
+    TypingHint,
 };
 
 use crate::org_chat::{chat_line_from_message, run_on_runtime};
+use crate::send_once::SendOnce;
 
 mod actions;
+mod changes;
+mod directory;
+mod gates;
 mod history;
 mod listing;
 mod media;
@@ -29,13 +31,22 @@ mod personal_message;
 mod presence;
 mod profiles;
 mod read;
+mod voice;
 
 pub use presence::TeamsPersonalLibraryPresence;
 use presence::{PersonalPresenceBook, fetch_personal_presence};
 use read::mark_personal_read;
 
+pub use changes::PersonalMessageChange;
+use changes::change_personal_message;
+pub use directory::{open_personal_directory_person, search_personal_directory_people};
+pub use gates::{
+    personal_not_researched, personal_surface_not_researched, start_personal_realtime,
+};
 use listing::list_personal_conversation_listing;
+pub(crate) use listing::own_personal_mri;
 pub use listing::{PersonalConversationListing, list_personal_conversations};
+pub(crate) use profiles::short_profile_name;
 
 /// Live Personal `teams.live.com` page-fetch seam for [`TeamsPersonalLibraryChat`].
 pub trait PersonalLivePageFetchTransport: Send + Sync {
@@ -65,6 +76,7 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         conversation_id: &str,
         text: &str,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError>;
 
     /// One consumer `getpresence` for `mris`, mapped per answered MRI.
@@ -74,6 +86,15 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         mris: &[String],
     ) -> Result<Vec<(String, Option<PresenceStatus>)>, ProviderError>;
 
+    /// Force the own **Presence** of the signed-in **Account** (`forceavailability`).
+    fn force_presence(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _kind: chatsvc::presence::ForcedKind,
+    ) -> Result<(), ProviderError> {
+        Err(ProviderError::unsupported("force_presence"))
+    }
+
     /// Write the read horizon of a Personal **Conversation** (`consumptionhorizon`).
     fn mark_read(
         &self,
@@ -82,12 +103,45 @@ pub trait PersonalLivePageFetchTransport: Send + Sync {
         last_arrival_ms: i64,
     ) -> Result<(), ProviderError>;
 
+    /// Edit, delete or react on one message.
+    fn change_message(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        message_id: &str,
+        change: PersonalMessageChange,
+    ) -> Result<(), ProviderError>;
+
     fn fetch_media_bytes(
         &self,
         _runtime: &tokio::runtime::Handle,
         _url: &str,
     ) -> Result<Vec<u8>, ProviderError> {
         Err(ProviderError::unsupported("fetch_media_bytes"))
+    }
+
+    /// Puts a recording into the media store of the **Account**, readable by the members of the
+    /// **Conversation**; answers its address.
+    fn upload_voice(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _conversation_id: &str,
+        _bytes: &[u8],
+    ) -> Result<String, ProviderError> {
+        Err(ProviderError::unsupported("send_voice"))
+    }
+
+    /// Posts the message for a recording that lies at `url`; answers the server message id.
+    fn post_voice(
+        &self,
+        _runtime: &tokio::runtime::Handle,
+        _conversation_id: &str,
+        _url: &str,
+        _seconds: u32,
+        _display_name: &str,
+        _attempt: SendAttempt,
+    ) -> Result<String, ProviderError> {
+        Err(ProviderError::unsupported("send_voice"))
     }
 
     /// **Avatar** bytes and content type of a consumer **Participant** (ADR-0032).
@@ -159,14 +213,35 @@ where
         conversation_id: &str,
         text: &str,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
-        let transport = self.transport.clone();
+        let transport = SendOnce::new(self.transport.clone(), attempt);
         let conversation_id = conversation_id.to_owned();
         let text = text.to_owned();
         let display_name = display_name.to_owned();
         run_on_runtime(runtime, move || async move {
             send_personal_text(transport, &conversation_id, &text, &display_name).await
         })
+    }
+
+    fn post_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        url: &str,
+        seconds: u32,
+        display_name: &str,
+        attempt: SendAttempt,
+    ) -> Result<String, ProviderError> {
+        let transport = SendOnce::new(self.transport.clone(), attempt);
+        voice::post(
+            runtime,
+            move || transport,
+            conversation_id,
+            url,
+            seconds,
+            display_name,
+        )
     }
 
     fn mark_read(
@@ -181,6 +256,20 @@ where
         })
     }
 
+    fn change_message(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        message_id: &str,
+        change: PersonalMessageChange,
+    ) -> Result<(), ProviderError> {
+        let source = self.transport.clone();
+        let (conversation_id, message_id) = (conversation_id.to_owned(), message_id.to_owned());
+        run_on_runtime(runtime, move || async move {
+            change_personal_message(source, &conversation_id, &message_id, change).await
+        })
+    }
+
     fn get_presence(
         &self,
         runtime: &tokio::runtime::Handle,
@@ -190,6 +279,15 @@ where
         run_on_runtime(runtime, move || async move {
             fetch_personal_presence(&transport, &mris).await
         })
+    }
+
+    fn force_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        kind: chatsvc::presence::ForcedKind,
+    ) -> Result<(), ProviderError> {
+        let transport = self.transport.clone();
+        run_on_runtime(runtime, move || presence::force_presence(transport, kind))
     }
 
     fn fetch_participant_photo(
@@ -272,6 +370,7 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         conversation_id: &str,
         text: &str,
         display_name: &str,
+        attempt: SendAttempt,
     ) -> Result<String, ProviderError> {
         let session = self.session.clone();
         let conversation_id = conversation_id.to_owned();
@@ -279,13 +378,42 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         let display_name = display_name.to_owned();
         run_on_runtime(runtime, move || async move {
             send_personal_text(
-                PersonalCookieTransport::new(&session),
+                SendOnce::new(PersonalCookieTransport::new(&session), attempt),
                 &conversation_id,
                 &text,
                 &display_name,
             )
             .await
         })
+    }
+
+    fn upload_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        bytes: &[u8],
+    ) -> Result<String, ProviderError> {
+        voice::upload(runtime, self.session.clone(), conversation_id, bytes)
+    }
+
+    fn post_voice(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        url: &str,
+        seconds: u32,
+        display_name: &str,
+        attempt: SendAttempt,
+    ) -> Result<String, ProviderError> {
+        let transport = SendOnce::new(PersonalCookieTransport::new(&self.session), attempt);
+        voice::post(
+            runtime,
+            move || transport,
+            conversation_id,
+            url,
+            seconds,
+            display_name,
+        )
     }
 
     fn mark_read(
@@ -301,6 +429,26 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         })
     }
 
+    fn change_message(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        conversation_id: &str,
+        message_id: &str,
+        change: PersonalMessageChange,
+    ) -> Result<(), ProviderError> {
+        let source = self.session.clone();
+        let (conversation_id, message_id) = (conversation_id.to_owned(), message_id.to_owned());
+        run_on_runtime(runtime, move || async move {
+            change_personal_message(
+                PersonalCookieTransport::new(&source),
+                &conversation_id,
+                &message_id,
+                change,
+            )
+            .await
+        })
+    }
+
     fn get_presence(
         &self,
         runtime: &tokio::runtime::Handle,
@@ -310,6 +458,15 @@ impl PersonalLivePageFetchTransport for PersonalSessionPageFetchTransport {
         run_on_runtime(runtime, move || async move {
             fetch_personal_presence(&PersonalCookieTransport::new(&session), &mris).await
         })
+    }
+
+    fn force_presence(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        kind: chatsvc::presence::ForcedKind,
+    ) -> Result<(), ProviderError> {
+        let transport = PersonalCookieTransport::new(&self.session);
+        run_on_runtime(runtime, move || presence::force_presence(transport, kind))
     }
 
     fn fetch_media_bytes(
@@ -346,148 +503,6 @@ impl std::fmt::Debug for PersonalLivePageFetchHandle {
         f.debug_struct("PersonalLivePageFetchHandle")
             .finish_non_exhaustive()
     }
-}
-
-/// Opening a Personal **DirectoryPerson** starts a 1:1 **Conversation** with a **Participant**.
-/// Personal create-thread is not researched; the Hub uses the deterministic unique-roster id.
-pub fn open_personal_directory_person(
-    person: &DirectoryPerson,
-    my_user_id: &str,
-) -> Result<(ConversationSummary, Participant), ProviderError> {
-    let conversation_id = direct_conversation_id(my_user_id, &person.id);
-    let participant = Participant {
-        id: person.id.clone(),
-        display_name: person.display_name.clone(),
-        email: person.email.clone(),
-    };
-    let conversation = ConversationSummary {
-        id: conversation_id,
-        account_id: person.account_id.clone(),
-        context: ContextKind::Personal,
-        kind: ConversationKind::Direct,
-        title: person.display_name.clone(),
-        unread_count: 0,
-        latest_line: String::new(),
-        latest_from_self: false,
-        presence: None,
-        direct_participant_email: None,
-        direct_participant_id: None,
-    };
-    Ok((conversation, participant))
-}
-
-fn direct_conversation_id(me: &str, peer: &str) -> String {
-    let mut pair = [me, peer];
-    pair.sort();
-    format!("19:{}_{}@unq.gbl.spaces", pair[0], pair[1])
-}
-
-/// Search Personal people on `teams.live.com` and map hits to **DirectoryPerson**.
-pub async fn search_personal_directory_people<T: MessageTransport>(
-    transport: T,
-    account_id: &AccountId,
-    query: &str,
-) -> Result<Vec<DirectoryPerson>, ProviderError> {
-    PersonalProtocol::new()
-        .ensure_researched(PersonalOperation::SearchPeople)
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    let query = query.trim();
-    if query.is_empty() {
-        return Ok(Vec::new());
-    }
-    let body = if query.contains('@') {
-        json!({ "emails": [query], "phones": [] })
-    } else {
-        json!({ "searchKeyword": query })
-    };
-    let answer = transport
-        .send(Request::with_body(
-            Method::Post,
-            PEOPLE_SEARCH_USERS.to_owned(),
-            body,
-        ))
-        .await
-        .map_err(|err| ProviderError::new(err.to_string()))?;
-    if !answer.is_success() {
-        return Err(ProviderError::new(format!(
-            "Personal people search failed (HTTP {})",
-            answer.status
-        )));
-    }
-    Ok(directory_people_from_personal_search(
-        &answer.body,
-        account_id,
-    ))
-}
-
-fn directory_people_from_personal_search(
-    body: &Value,
-    account_id: &AccountId,
-) -> Vec<DirectoryPerson> {
-    let mut people = Vec::new();
-    let Some(map) = body.as_object() else {
-        return people;
-    };
-    for (key, entry) in map {
-        let profiles = entry
-            .get("userProfiles")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten();
-        for profile in profiles {
-            if let Some(person) = directory_person_from_personal_profile(profile, account_id) {
-                people.push(person);
-            }
-        }
-        if people.is_empty()
-            && entry.get("status").and_then(Value::as_str) == Some("Success")
-            && key.contains('@')
-        {
-            people.push(DirectoryPerson {
-                id: key.to_owned(),
-                account_id: account_id.clone(),
-                display_name: key.to_owned(),
-                email: Some(key.to_owned()),
-            });
-        }
-    }
-    people
-}
-
-fn directory_person_from_personal_profile(
-    profile: &Value,
-    account_id: &AccountId,
-) -> Option<DirectoryPerson> {
-    let mri = profile.get("mri").and_then(Value::as_str)?;
-    let id = mri.rsplit(':').next().unwrap_or(mri);
-    if id.is_empty() {
-        return None;
-    }
-    let display_name = profile
-        .get("displayName")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            profile
-                .get("email")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|email| !email.is_empty())
-        })?
-        .to_owned();
-    Some(DirectoryPerson {
-        id: id.to_owned(),
-        account_id: account_id.clone(),
-        display_name,
-        email: profile
-            .get("email")
-            .or_else(|| profile.get("userPrincipalName"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|email| !email.is_empty())
-            .map(str::to_owned),
-    })
 }
 
 /// Fetch the latest Personal messages for one Conversation via page-fetch, oldest first.
@@ -534,33 +549,6 @@ pub async fn send_personal_text<T: MessageTransport>(
         )
         .await
         .map_err(|err| ProviderError::new(err.to_string()))
-}
-
-/// Map a chatsvc Personal `NotResearched` error into a visible Hub `ProviderError`.
-pub fn personal_not_researched(operation: PersonalOperation) -> ProviderError {
-    match PersonalProtocol::new().ensure_researched(operation) {
-        Ok(()) => ProviderError::new(format!(
-            "personal Teams operation `{}` unexpectedly open",
-            operation.as_str()
-        )),
-        Err(err) => ProviderError::with_kind(ProviderErrorKind::NotResearched, err.to_string()),
-    }
-}
-
-/// Visible gate for Personal realtime until `teams.live.com` Trouter is captured in Wave 2.
-pub fn start_personal_realtime() -> Result<(), ProviderError> {
-    Err(personal_not_researched(PersonalOperation::RealtimeConnect))
-}
-
-/// Visible gate for Personal surfaces that are not a chatsvc `PersonalOperation` yet
-/// (Channel list, cards, GIFs, ScheduledMessage).
-pub fn personal_surface_not_researched(surface: &str) -> ProviderError {
-    ProviderError::with_kind(
-        ProviderErrorKind::NotResearched,
-        format!(
-            "personal Teams operation `{surface}` is not researched yet; capture teams.live.com first"
-        ),
-    )
 }
 
 /// Personal ChatProvider holding CSA-mapped summaries (Hub cache / tests).
@@ -760,6 +748,9 @@ impl TeamsPersonalLibraryChat {
         TeamsPersonalLibraryPresence::sharing(
             self.account_id.clone(),
             Arc::clone(&self.presence_book),
+            self.live_page_fetch
+                .as_ref()
+                .map(|live| (live.runtime.clone(), Arc::clone(&live.transport))),
         )
     }
 }
@@ -955,6 +946,7 @@ impl ChatProvider for TeamsPersonalLibraryChat {
                 conversation_id,
                 text,
                 &self.display_name,
+                SendAttempt::first(),
             )?)
         } else {
             None
@@ -979,7 +971,15 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {
-        self.begin_action(action)
+        self.begin_action(action, &SendAttempt::first())
+    }
+
+    fn begin_send(
+        &mut self,
+        action: ChatAction,
+        attempt: &SendAttempt,
+    ) -> Option<ChatActionTicket> {
+        self.begin_action(action, attempt)
     }
 
     fn take_finished_chat_actions(&mut self) -> Vec<FinishedChatAction> {
@@ -1006,20 +1006,28 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn add_reaction(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
-        _reaction: &str,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
     ) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::React))
+        self.change_message(
+            conversation_id,
+            message_id,
+            PersonalMessageChange::React(reaction.into()),
+        )
     }
 
     fn remove_reaction(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
-        _reaction: &str,
+        conversation_id: &str,
+        message_id: &str,
+        reaction: &str,
     ) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::React))
+        self.change_message(
+            conversation_id,
+            message_id,
+            PersonalMessageChange::Unreact(reaction.into()),
+        )
     }
 
     fn invoke_card_action(
@@ -1122,27 +1130,35 @@ impl ChatProvider for TeamsPersonalLibraryChat {
 
     fn edit_message(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
-        _text: &str,
+        conversation_id: &str,
+        message_id: &str,
+        text: &str,
     ) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::EditMessage))
+        self.change_message(
+            conversation_id,
+            message_id,
+            PersonalMessageChange::Edit(text.into()),
+        )
     }
 
     fn soft_delete_message(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
+        conversation_id: &str,
+        message_id: &str,
     ) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::DeleteMessage))
+        self.change_message(conversation_id, message_id, PersonalMessageChange::Delete)
     }
 
     fn undo_delete_message(
         &mut self,
-        _conversation_id: &str,
-        _message_id: &str,
+        conversation_id: &str,
+        message_id: &str,
     ) -> Result<(), ProviderError> {
-        Err(personal_not_researched(PersonalOperation::DeleteMessage))
+        self.change_message(
+            conversation_id,
+            message_id,
+            PersonalMessageChange::UndoDelete,
+        )
     }
 
     fn set_typing(&mut self, _conversation_id: &str, _active: bool) -> Result<(), ProviderError> {

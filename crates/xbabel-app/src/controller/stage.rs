@@ -9,6 +9,16 @@ impl HubController {
         event_id: &str,
         now_epoch_secs: i64,
     ) -> Result<(), ProviderError> {
+        self.join_event_meeting_with(event_id, MeetingSound::Computer, now_epoch_secs)
+    }
+
+    /// Join with the microphone and speaker of this computer or of the room.
+    pub fn join_event_meeting_with(
+        &mut self,
+        event_id: &str,
+        sound: MeetingSound,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
         let event = self
             .cached_events
             .iter()
@@ -26,15 +36,27 @@ impl HubController {
                 InterfaceLanguage::English => "Event has no recognized meeting link",
             })
         })?;
-        self.join_event_link(event, link, now_epoch_secs)
+        self.join_event_link(event, link, sound, now_epoch_secs)
     }
 
-    /// A meeting link pasted in Calls. A Teams Org link routes as Smart-Join does; any other
-    /// `http(s)` link Smart-Join does not know tries Jitsi natively, which also finds
-    /// self-hosted servers; known non-Jitsi platforms open the **MeetingStage**.
+    /// [`Self::join_meeting_link_with`] on this computer.
+    #[cfg(test)]
     pub fn join_meeting_link(
         &mut self,
         url: &str,
+        now_epoch_secs: i64,
+    ) -> Result<(), ProviderError> {
+        self.join_meeting_link_with(url, MeetingSound::Computer, now_epoch_secs)
+    }
+
+    /// A meeting link pasted in Calls, with the microphone and speaker of this computer or of
+    /// the room. A Teams Org link routes as Smart-Join does; any other `http(s)` link Smart-Join
+    /// does not know tries Jitsi natively, which also finds self-hosted servers; known non-Jitsi
+    /// platforms open the **MeetingStage**.
+    pub fn join_meeting_link_with(
+        &mut self,
+        url: &str,
+        sound: MeetingSound,
         now_epoch_secs: i64,
     ) -> Result<(), ProviderError> {
         let url = url.trim();
@@ -67,7 +89,7 @@ impl HubController {
             platform,
             url: url.to_string(),
         };
-        self.join_event_link(event, link, now_epoch_secs)
+        self.join_event_link(event, link, sound, now_epoch_secs)
     }
 
     /// Join `link` of `event`: a native **Call** where one is ready, else the **MeetingStage**.
@@ -76,10 +98,16 @@ impl HubController {
         &mut self,
         event: UnifiedEvent,
         link: MeetingLink,
+        sound: MeetingSound,
         now_epoch_secs: i64,
     ) -> Result<(), ProviderError> {
         let context = self.resolve_event_context(&event);
         let account_id = self.resolve_stage_account(&event, link.platform, context);
+        let org_call_ready = self.joins_teams_org_as_call(link.platform, &account_id);
+        if sound == MeetingSound::Room && !org_call_ready {
+            // Anywhere else this computer would be heard in the room.
+            return Err(ProviderError::new(self.call_room_sound_needs_teams()));
+        }
         if link.platform == MeetingPlatform::Jitsi
             && self.jitsi_call_ready()
             && !self.hub_jitsi_always_meeting_stage()
@@ -107,24 +135,15 @@ impl HubController {
             })
             .flatten();
         let teams_meeting = link.platform == MeetingPlatform::Teams;
-        let org_teams = teams_meeting
-            && self.config.accounts.iter().any(|account| {
-                account.id == account_id && account.provider == ProviderKind::TeamsOrg
-            });
-        let org_call_ready = org_teams
-            && self
-                .call_providers
-                .iter()
-                .any(|provider| provider.account_id() == &account_id);
         if org_call_ready {
-            match self.join_org_teams_meeting_as_call(&account_id, &link.url) {
+            match self.join_org_teams_meeting_as_call(&account_id, &link.url, sound) {
                 Ok(()) => {
-                    self.reminders.dismiss(&event.id);
-                    self.pending_reminders
-                        .retain(|rem| rem.event_id != event.id);
+                    self.dismiss_reminder(&event.id);
                     return Ok(());
                 }
-                Err(err) if err.kind == xbabel_core::ProviderErrorKind::Unsupported => {}
+                Err(err)
+                    if err.kind == xbabel_core::ProviderErrorKind::Unsupported
+                        && sound == MeetingSound::Computer => {}
                 Err(err) => return Err(err),
             }
         }
@@ -160,9 +179,7 @@ impl HubController {
             }
             return Err(err);
         }
-        self.reminders.dismiss(&event.id);
-        self.pending_reminders
-            .retain(|rem| rem.event_id != event.id);
+        self.dismiss_reminder(&event.id);
 
         self.active_stage = Some(ActiveStageInfo {
             event_id: event.id,
@@ -176,11 +193,28 @@ impl HubController {
         Ok(())
     }
 
+    /// Whether `account_id` joins a meeting on `platform` as a Teams Org **Call**.
+    pub(crate) fn joins_teams_org_as_call(
+        &self,
+        platform: MeetingPlatform,
+        account_id: &AccountId,
+    ) -> bool {
+        platform == MeetingPlatform::Teams
+            && self.config.accounts.iter().any(|account| {
+                &account.id == account_id && account.provider == ProviderKind::TeamsOrg
+            })
+            && self
+                .call_providers
+                .iter()
+                .any(|provider| provider.account_id() == account_id)
+    }
+
     /// Org Teams scheduled meeting → native **Call** via `CallProvider::join_meeting`.
     fn join_org_teams_meeting_as_call(
         &mut self,
         account_id: &AccountId,
         meeting_url: &str,
+        sound: MeetingSound,
     ) -> Result<(), ProviderError> {
         if self.active_call_media() || self.blocks_teams_join(account_id) {
             return Err(ProviderError::new(match self.interface_language {
@@ -188,7 +222,14 @@ impl HubController {
                 InterfaceLanguage::English => "An active call blocks joining the meeting",
             }));
         }
-        self.join_meeting_as_call(account_id, meeting_url)
+        if sound == MeetingSound::Computer {
+            return self.join_meeting_as_call(account_id, meeting_url);
+        }
+        self.join_meeting_as_call_with(account_id, |provider| {
+            provider.join_meeting_with_room_sound(meeting_url)
+        })?;
+        self.note_room_sound(account_id);
+        Ok(())
     }
 
     /// Joins `meeting_url` on this account's `CallProvider` and shows the **Call**.
@@ -317,9 +358,9 @@ impl HubController {
             work_quiet,
             personal_quiet,
         );
-        self.pending_reminders.retain(|rem| {
+        self.pending_reminders.retain_mut(|rem| {
             let until = rem.start_epoch_secs - now_epoch_secs;
-            until >= -60
+            until >= -60 && rem.follow(&self.cached_events)
         });
         for item in &due {
             if !self
@@ -336,7 +377,9 @@ impl HubController {
         self.pending_reminders.first()
     }
     pub fn dismiss_reminder(&mut self, event_id: &str) {
-        self.reminders.dismiss(event_id);
+        if let Some(event) = self.cached_events.iter().find(|event| event.id == event_id) {
+            self.reminders.dismiss(event);
+        }
         self.pending_reminders
             .retain(|rem| rem.event_id != event_id);
     }
@@ -358,7 +401,7 @@ impl HubController {
         }
         ContextKind::Personal
     }
-    fn resolve_stage_account(
+    pub(super) fn resolve_stage_account(
         &self,
         event: &UnifiedEvent,
         platform: MeetingPlatform,

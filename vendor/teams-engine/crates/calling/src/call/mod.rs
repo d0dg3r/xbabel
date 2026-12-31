@@ -1,3 +1,4 @@
+mod announced_shares;
 mod audio_switch;
 mod bots;
 mod commands;
@@ -19,6 +20,8 @@ mod invite;
 pub(crate) mod media_ticks;
 mod mic_start;
 mod peer_sdp;
+pub mod prejoin;
+mod prepared;
 #[cfg(test)]
 mod recording_tab;
 mod recovery;
@@ -47,6 +50,8 @@ use self::description_resend::{
     DescriptionOutcome, DescriptionRequests, DescriptionResend, follow_description_link,
     on_description_outcome, resend_refused_descriptions,
 };
+pub(crate) use self::prepared::JoinNow;
+pub use self::prepared::{Click, PreparedCall};
 use self::share_carry::{
     ShareCarry, carry_share_to_own_line, share_carry_failed, stop_carried_share,
 };
@@ -82,7 +87,7 @@ use crate::candidates::{
 };
 use crate::captions::{
     BotAction, CAPTIONS_DATA_ID, CaptionEntry, CaptionFlow, CaptionState, CaptionStep,
-    parse_caption_message,
+    parse_caption_message, parse_language_detections,
 };
 use crate::control::{CallCommand, CallControl, CallUpdate, Progress};
 use crate::data_channel::Depacketizer;
@@ -101,6 +106,7 @@ use crate::hold::{
     offer_sends_video, reject_line, rewrite_directions, stop_sending_on,
 };
 use crate::meeting_options::{self, OptionWrite};
+use crate::meeting_timer::{self, TimerStatusOutcome};
 use crate::mic_processing::MicSettings;
 use crate::mute::{MuteCommand, MuteEffect, sync_server_mute};
 use crate::notices::{
@@ -112,17 +118,18 @@ use crate::notices::{
     CONSENT_FIRST_NOTICE, DENY_FAILED_NOTICE, ECHO_TEST_FAILED_NOTICE, HOLD_CHANGE_FAILED_NOTICE,
     HOLD_FAILED_NOTICE, INVITE_PERSON_FAILED_NOTICE, LOWER_ALL_HANDS_FAILED_NOTICE,
     LOWER_HAND_FAILED_NOTICE, LOWER_THAT_HAND_FAILED_NOTICE, MEETING_LOCK_FAILED_NOTICE,
-    MIC_SETTING_FAILED_NOTICE, MUTE_ALL_FAILED_NOTICE, MUTE_PARTICIPANT_FAILED_NOTICE,
-    NOT_CONNECTED_FOR_VIDEO, ON_HOLD_NOTICE, RAISE_HAND_FAILED_NOTICE, REACTION_FAILED_NOTICE,
-    RECORDING_JOIN_FAILED_NOTICE, RECORDING_NOT_STARTED_NOTICE, RECORDING_START_FAILED_NOTICE,
-    RECORDING_STOP_FAILED_NOTICE, REMOVE_PARTICIPANT_FAILED_NOTICE, RESUME_FAILED_NOTICE,
-    SHARE_QUEUED_NOTICE, SHARE_REFUSED_NOTICE, SHARE_STOPPED_GROUP_CALL_NOTICE,
-    SHARING_START_NOTICE, SPEAKING_WHILE_MUTED_NOTICE, SPOTLIGHT_FAILED_NOTICE,
-    STOP_SPOTLIGHT_FAILED_NOTICE, TRANSFER_CALL_FAILED_NOTICE, TRANSFER_FAILED_NOTICE,
-    TRANSFER_NOT_ALLOWED_NOTICE, TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE,
-    WHITEBOARD_OPEN_FAILED_NOTICE, WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
+    MEETING_TIMER_FAILED_NOTICE, MIC_SETTING_FAILED_NOTICE, MUTE_ALL_FAILED_NOTICE,
+    MUTE_PARTICIPANT_FAILED_NOTICE, MUTED_BY_SOMEONE_NOTICE, NOT_CONNECTED_FOR_VIDEO,
+    ON_HOLD_NOTICE, RAISE_HAND_FAILED_NOTICE, REACTION_FAILED_NOTICE, RECORDING_JOIN_FAILED_NOTICE,
+    RECORDING_NOT_STARTED_NOTICE, RECORDING_START_FAILED_NOTICE, RECORDING_STOP_FAILED_NOTICE,
+    REMOVE_PARTICIPANT_FAILED_NOTICE, RESUME_FAILED_NOTICE, SHARE_QUEUED_NOTICE,
+    SHARE_REFUSED_NOTICE, SHARE_STOPPED_GROUP_CALL_NOTICE, SHARING_START_NOTICE,
+    SPEAKING_WHILE_MUTED_NOTICE, SPOTLIGHT_FAILED_NOTICE, STOP_SPOTLIGHT_FAILED_NOTICE,
+    TRANSFER_CALL_FAILED_NOTICE, TRANSFER_FAILED_NOTICE, TRANSFER_NOT_ALLOWED_NOTICE,
+    TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE, WHITEBOARD_OPEN_FAILED_NOTICE,
+    WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
 };
-use crate::organizer::{MeetingCapability, Modality, StateStep, Target, modality_steps};
+use crate::organizer::{Invitee, MeetingCapability, Modality, StateStep, Target, modality_steps};
 use crate::outcome::{embedded_end, failed_participant_count, outcome_summary};
 use crate::push::CallNotification;
 use crate::recording::{Consent, RecordingPlan, RecordingStatus};
@@ -141,7 +148,7 @@ use crate::send_control::{BitrateGovernor, RequestFilter, parse_request};
 use crate::signaling::{
     Answer, Attached, Callee, Conversation, DescriptionsAnswer, Invitation, InviteTarget,
     LeaveReason, MeetingTarget, NegotiationFailure, Participant, Signaling, TenantRouting,
-    chat_thread_id, ensure_echo_bot_thread, escalation_answer_body, one_to_one_thread,
+    chat_group, ensure_echo_bot_thread, escalation_answer_body, one_to_one_thread,
     renegotiation_body,
 };
 use crate::software_audio::{SoftwareAudio, SoftwareAudioPlan};
@@ -187,6 +194,7 @@ const CAPTION_START_LIMIT: Duration = Duration::from_secs(40);
 const SEND_CAPABILITIES_LABEL: &str = "POST applyChannelParameters";
 const BLUR_TIMING_EVERY_TICKS: u32 = TICKS_PER_SECOND * 2;
 const HEALTH_EVERY_TICKS: u32 = TICKS_PER_SECOND * crate::diagnostics::STATS_SAMPLE_SECONDS;
+const VIDEO_RECEIVE_LOG_SECONDS: u32 = 30;
 const BOT_PREFIX: &str = "28:";
 const RECORDING_START_LIMIT: Duration = Duration::from_secs(40);
 const SAME_PEER_ANSWER_LIMIT: Duration = Duration::from_secs(40);
@@ -324,8 +332,11 @@ impl CallSpec {
         matches!(self, CallSpec::Meeting(_))
     }
 
+    /// A call that rings someone. `People` without callees is a group chat's own room: it
+    /// opens the room without inviting anyone, so there is no ringback and no unanswered
+    /// timeout, like a meeting.
     fn is_people(&self) -> bool {
-        matches!(self, CallSpec::People { .. })
+        matches!(self, CallSpec::People { callees, .. } if !callees.is_empty())
     }
 
     fn callee_count(&self) -> usize {
@@ -434,6 +445,7 @@ pub async fn run_test_call(
 ) -> Result<CallReport> {
     let config = EngineConfig {
         ringable: false,
+        personal: false,
         wait_for_background: false,
         routing: options.routing.clone(),
         relay_host: options.relay_host.clone(),
@@ -518,6 +530,7 @@ impl CallEngine {
         .await;
         // Leaving can take seconds, and a call that failed early never used this camera.
         control.running_camera = None;
+        control.clicked = None;
         let failure = match outcome {
             Ok(()) => None,
             Err(Error::Cancelled) => {
@@ -790,7 +803,7 @@ async fn drive(
                     } else {
                         "refreshing links, address changed"
                     });
-                    session.links = links;
+                    announced_shares::move_to(&mut session, links);
                     recovery.start(&session.remote, &session.links, session.keep_alive_link.clone());
                     continue;
                 };
@@ -803,6 +816,7 @@ async fn drive(
                 DriveWake::Callback(Incoming::Snapshot(snapshot))
             }
             Some(result) = session.echo_add_rx.recv(), if echo_add_pending => DriveWake::EchoAdd(result),
+            Some(joined) = session.joined_shares.recv() => DriveWake::JoinedShare(joined),
             Some(outcome) = session.description_outcomes.recv() => DriveWake::DescriptionOutcome(outcome),
             Some(event) = session.current.events.recv() => DriveWake::Peer(event),
             Some(event) = next_peer_event(&mut session.next) => DriveWake::NextPeer(event),
@@ -889,6 +903,10 @@ async fn drive(
                     )
                 })
                 .await?
+            }
+            DriveWake::JoinedShare(joined) => {
+                announced_shares::on_joined(&mut session, options, live, control, timeline, joined);
+                setup::DriveStep::Stay
             }
             DriveWake::Peer(event) => {
                 on_heap(|| {
@@ -1005,7 +1023,7 @@ async fn drive(
                 let links = inner.refresh_route(session.links.call_id());
                 if links != session.links {
                     record_recovery("address changed before ICE restart");
-                    session.links = links;
+                    announced_shares::move_to(&mut session, links);
                 }
                 on_heap(|| {
                     media_ticks::restart_ice(
@@ -1186,6 +1204,7 @@ enum Incoming {
 enum DriveWake {
     Callback(Incoming),
     EchoAdd(Result<()>),
+    JoinedShare(announced_shares::JoinedShare),
     Peer(PeerEvent),
     NextPeer(PeerEvent),
     Command(Option<CallCommand>),
@@ -1213,6 +1232,7 @@ impl DriveWake {
         match self {
             DriveWake::Callback(_) => "Trouter callback",
             DriveWake::EchoAdd(_) => "echo bot",
+            DriveWake::JoinedShare(_) => "shared content",
             DriveWake::Peer(_) => "peer event",
             DriveWake::NextPeer(_) => "next peer event",
             DriveWake::Command(_) => "command",
@@ -2359,6 +2379,21 @@ mod tests {
             meeting_data: None,
         });
         assert!(meeting.is_meeting() && !meeting.is_people());
+    }
+
+    #[test]
+    fn a_group_room_without_callees_rings_nobody() {
+        let room = CallSpec::People {
+            callees: Vec::new(),
+            thread_id: "19:t@thread.v2".into(),
+        };
+        assert!(!room.is_people());
+        assert_eq!(room.callee_count(), 0);
+        let InviteTarget::People { callees, thread_id } = room.target() else {
+            panic!("a room keeps the chat thread");
+        };
+        assert!(callees.is_empty());
+        assert_eq!(thread_id, "19:t@thread.v2");
     }
 
     #[tokio::test]

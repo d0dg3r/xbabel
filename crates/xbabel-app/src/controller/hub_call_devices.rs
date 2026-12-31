@@ -110,6 +110,22 @@ pub trait ComputerCallDeviceSource {
     /// Releases the roles a **DeviceCheck** opened. Tests record this. The real session is outside the test.
     fn release_check(&mut self) {}
 
+    /// An incoming **Call** rings: lets go of the sound and keeps the camera of the check open
+    /// for the answer. A computer that cannot hand a camera over releases everything.
+    fn keep_check_camera(&mut self) {
+        self.release_check();
+    }
+
+    /// Gives the camera of the check to the **Call** that starts now. The other roles are released.
+    fn hand_over_check_camera(&mut self) {
+        self.release_check();
+    }
+
+    /// The key a **Call** knows a listed camera by.
+    fn call_camera(&self, choice: xbabel_core::DeviceChoice) -> xbabel_core::DeviceChoice {
+        choice
+    }
+
     /// `false` when the session refused microphone or camera permission for `role`.
     fn permits(&mut self, _role: HubCallDeviceRole) -> bool {
         true
@@ -841,12 +857,56 @@ impl HubController {
 
     /// Ends the **DeviceCheck** and releases the devices. **HubCallDevices** stay as saved.
     pub fn stop_device_check(&mut self) {
-        if self.device_check_running
+        if (self.device_check_running || self.device_check_camera_kept)
             && let Some(source) = self.computer_call_devices.as_mut()
         {
             source.release_check();
         }
+        self.end_device_check();
+    }
+
+    /// An incoming **Call** rings and needs the speaker. The camera stays for the answer.
+    pub(super) fn end_device_check_for_ring(&mut self) {
+        if !self.device_check_running {
+            return;
+        }
+        self.end_device_check();
+        if let Some(source) = self.computer_call_devices.as_mut() {
+            source.keep_check_camera();
+            self.device_check_camera_kept = true;
+        }
+    }
+
+    /// The **Call** on `account_id` starts with `media`. With video in the engine it goes on with
+    /// the camera of the **DeviceCheck**; else the check is over.
+    pub(super) fn end_device_check_for_call(
+        &mut self,
+        account_id: &AccountId,
+        media: xbabel_core::CallStartMedia,
+    ) {
+        let has_camera = self.device_check_camera_kept
+            || (self.device_check_running && self.device_check_camera_open);
+        let engine = self.library_call_accounts.contains(account_id);
+        if !has_camera || !engine || media != xbabel_core::CallStartMedia::Video {
+            self.stop_device_check();
+            return;
+        }
+        if let Some(source) = self.computer_call_devices.as_mut() {
+            source.hand_over_check_camera();
+        }
+        self.end_device_check();
+    }
+
+    /// The **Call** did not start, so a camera handed to it goes off.
+    pub(super) fn take_back_check_camera(&mut self) {
+        if let Some(source) = self.computer_call_devices.as_mut() {
+            source.release_check();
+        }
+    }
+
+    fn end_device_check(&mut self) {
         self.device_check_running = false;
+        self.device_check_camera_kept = false;
         self.device_check_permission_role = None;
         self.device_check_busy_role = None;
     }
@@ -855,3 +915,7 @@ impl HubController {
 #[cfg(test)]
 #[path = "hub_call_devices_tests/mod.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "check_camera_handover_tests.rs"]
+mod check_camera_handover_tests;

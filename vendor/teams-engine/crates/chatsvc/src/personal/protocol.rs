@@ -53,8 +53,13 @@ impl PersonalOperation {
                 | Self::ReadMessages
                 | Self::SendMessage
                 | Self::SearchPeople
-                | Self::Presence
+                | Self::EditMessage
+                | Self::DeleteMessage
+                | Self::React
                 | Self::ReadReceipts
+                | Self::Presence
+                | Self::RealtimeConnect
+                | Self::UploadChatMedia
         )
     }
 }
@@ -63,6 +68,8 @@ impl PersonalOperation {
 pub enum PersonalError {
     /// No live capture has documented this route yet.
     NotResearched(PersonalOperation),
+    /// The parity stage lists no operations, so it cannot be treated as researched.
+    StageEmpty,
 }
 
 impl fmt::Display for PersonalError {
@@ -72,6 +79,10 @@ impl fmt::Display for PersonalError {
                 formatter,
                 "personal Teams operation `{}` is not researched yet; capture teams.live.com first",
                 operation.as_str()
+            ),
+            Self::StageEmpty => write!(
+                formatter,
+                "personal chat stage has no operations to check yet"
             ),
         }
     }
@@ -117,8 +128,13 @@ mod tests {
             PersonalOperation::ReadMessages,
             PersonalOperation::SendMessage,
             PersonalOperation::SearchPeople,
-            PersonalOperation::Presence,
+            PersonalOperation::EditMessage,
+            PersonalOperation::DeleteMessage,
+            PersonalOperation::React,
             PersonalOperation::ReadReceipts,
+            PersonalOperation::Presence,
+            PersonalOperation::RealtimeConnect,
+            PersonalOperation::UploadChatMedia,
         ] {
             assert!(protocol.ensure_researched(operation).is_ok());
         }
@@ -127,17 +143,11 @@ mod tests {
     #[test]
     fn unresearched_ops_stay_blocked() {
         let protocol = PersonalProtocol::new();
-        for operation in [
-            PersonalOperation::CallSignalling,
-            PersonalOperation::Typing,
-            PersonalOperation::React,
-            PersonalOperation::EditMessage,
-            PersonalOperation::RealtimeConnect,
-        ] {
-            assert_eq!(
-                protocol.ensure_researched(operation),
-                Err(PersonalError::NotResearched(operation))
-            );
-        }
+        assert_eq!(
+            protocol.ensure_researched(PersonalOperation::CallSignalling),
+            Err(PersonalError::NotResearched(
+                PersonalOperation::CallSignalling
+            ))
+        );
     }
 }

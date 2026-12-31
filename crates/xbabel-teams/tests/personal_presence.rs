@@ -388,3 +388,67 @@ fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.as_str())
 }
+
+/// Wait for the answer of a begun **Presence** choice.
+fn answered(presence: &mut impl PresenceProvider) -> (u64, Result<(), xbabel_core::ProviderError>) {
+    for _ in 0..500 {
+        if let Some(answer) = presence.take_presence_choice() {
+            return answer;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("no answer to the Presence choice");
+}
+
+#[test]
+fn a_presence_choice_is_written_to_the_consumer_service_and_becomes_the_own_presence() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!({}));
+    let mut presence = personal_chat(&runtime, &page).presence();
+    assert!(presence.accepts_presence_choice());
+
+    presence.begin_presence_choice(PresenceStatus::Busy, 7);
+
+    assert_eq!(answered(&mut presence), (7, Ok(())));
+    assert_eq!(presence.current_presence(), Ok(PresenceStatus::Busy));
+    let requests = page.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method, Method::Put);
+    assert_eq!(
+        requests[0].url,
+        "https://teams.live.com/ups/global/v1/me/forceavailability/"
+    );
+    assert_eq!(requests[0].body, Some(json!({"availability": "Busy"})));
+    assert!(
+        requests[0].headers.iter().all(|(name, _)| {
+            let name = name.to_ascii_lowercase();
+            !["authorization", "cookie", "token", "skype"]
+                .iter()
+                .any(|secret| name.contains(secret))
+        }),
+        "no token or cookie leaves Rust; the page adds them"
+    );
+}
+
+#[test]
+fn a_refused_presence_choice_keeps_the_own_presence() {
+    let runtime = runtime();
+    let page = PresencePage::answering(200, json!([entry(ME, "Available")]));
+    let chat = personal_chat(&runtime, &page);
+    chat.refresh_presence(&[]).expect("own presence");
+    let mut presence = chat.presence();
+    *page.answer.lock().unwrap() = (403, json!({}));
+
+    presence.begin_presence_choice(PresenceStatus::Away, 8);
+
+    let (sequence, answer) = answered(&mut presence);
+    assert_eq!(sequence, 8);
+    assert!(answer.is_err());
+    assert_eq!(presence.current_presence(), Ok(PresenceStatus::Available));
+}
+
+#[test]
+fn a_personal_account_without_a_live_page_accepts_no_presence_choice() {
+    let chat = TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new());
+    assert!(!chat.presence().accepts_presence_choice());
+}

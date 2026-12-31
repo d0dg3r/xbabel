@@ -496,6 +496,24 @@ impl XbabelHubView {
                                         .child(Self::shell_text(meta, chip_label)),
                                 );
                             }
+                            xbabel_core::MessagePart::Voice { url, seconds } => {
+                                body_col =
+                                    body_col.child(self.render_voice_note(url, *seconds, cx));
+                            }
+                            xbabel_core::MessagePart::Policy(mark) => {
+                                let paint = surface::chrome_status(
+                                    surface::ShellChrome::CommandPalette,
+                                    surface::StatusRole::Warning,
+                                );
+                                let words = self.hub.policy_mark_text(*mark, item.from_self);
+                                body_col = body_col.child(
+                                    div()
+                                        .debug_selector(|| format!("policy-mark-{}", item.id))
+                                        .text_size(px(12.5))
+                                        .text_color(surface_rgba(paint.color))
+                                        .child(words),
+                                );
+                            }
                             xbabel_core::MessagePart::AdaptiveCard { .. } => {
                                 let mut card_box = v_flex()
                                     .gap(px(4.))
@@ -736,6 +754,8 @@ impl XbabelHubView {
                         )
                 });
 
+                let voice_composer = self.render_voice_composer(cx);
+                let types_text = voice_composer.is_none();
                 let composer_box = v_flex()
                     .w_full()
                     .rounded(px(9.))
@@ -783,120 +803,138 @@ impl XbabelHubView {
                                 ),
                         )
                     })
-                    .child(div().w_full().px(px(12.)).pt(px(8.)).pb(px(4.)).child(
-                        ComposerTextarea {
-                            draft: self.chat_draft.clone(),
-                        },
-                    ))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .px(px(10.))
-                            .pt(px(4.))
-                            .pb(px(8.))
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
+                    .children(voice_composer)
+                    .when(types_text, |box_el| {
+                        box_el
+                            .child(div().w_full().px(px(12.)).pt(px(8.)).pb(px(4.)).child(
+                                ComposerTextarea {
+                                    draft: self.chat_draft.clone(),
+                                },
+                            ))
                             .child(
                                 h_flex()
+                                    .w_full()
+                                    .px(px(10.))
+                                    .pt(px(4.))
+                                    .pb(px(8.))
                                     .items_center()
-                                    .gap(px(4.))
+                                    .justify_between()
+                                    .gap_2()
                                     .child(
-                                        div()
-                                            .id("chat-insert-code")
-                                            .size(px(28.))
-                                            .rounded(px(6.))
-                                            .flex()
+                                        h_flex()
                                             .items_center()
-                                            .justify_center()
-                                            .text_color(text_secondary)
-                                            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.chat_draft.update(cx, |input, cx| {
-                                                    let cur = input.value().to_string();
-                                                    let (next, cursor_line) =
-                                                        insert_code_fence(&cur);
-                                                    input.set_value(next, window, cx);
-                                                    input.set_cursor_position(
-                                                        Position::new(cursor_line, 0),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                });
-                                                cx.notify();
-                                            }))
+                                            .gap(px(4.))
                                             .child(
-                                                svg()
-                                                    .path(surface::LucideIcon::Code.asset_path())
-                                                    .size(px(15.))
-                                                    .text_color(text_secondary),
+                                                div()
+                                                    .id("chat-insert-code")
+                                                    .size(px(28.))
+                                                    .rounded(px(6.))
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .text_color(text_secondary)
+                                                    .hover(move |s| {
+                                                        s.bg(hover_bg).text_color(text_primary)
+                                                    })
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(|this, _, window, cx| {
+                                                        this.chat_draft.update(cx, |input, cx| {
+                                                            let cur = input.value().to_string();
+                                                            let (next, cursor_line) =
+                                                                insert_code_fence(&cur);
+                                                            input.set_value(next, window, cx);
+                                                            input.set_cursor_position(
+                                                                Position::new(cursor_line, 0),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        });
+                                                        cx.notify();
+                                                    }))
+                                                    .child(
+                                                        svg()
+                                                            .path(
+                                                                surface::LucideIcon::Code
+                                                                    .asset_path(),
+                                                            )
+                                                            .size(px(15.))
+                                                            .text_color(text_secondary),
+                                                    ),
+                                            )
+                                            .children(self.render_voice_record_button(cx))
+                                            .child(
+                                                div()
+                                                    .id("chat-open-drafts")
+                                                    .size(px(28.))
+                                                    .rounded(px(6.))
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .text_color(text_secondary)
+                                                    .hover(move |s| {
+                                                        s.bg(hover_bg).text_color(text_primary)
+                                                    })
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.hub.set_section(HubSection::Drafts);
+                                                        cx.notify();
+                                                    }))
+                                                    .child(
+                                                        svg()
+                                                            .path(
+                                                                surface::LucideIcon::Sparkles
+                                                                    .asset_path(),
+                                                            )
+                                                            .size(px(15.))
+                                                            .text_color(text_secondary),
+                                                    ),
                                             ),
                                     )
                                     .child(
                                         div()
-                                            .id("chat-open-drafts")
-                                            .size(px(28.))
+                                            .id("chat-send")
+                                            .h(px(28.))
+                                            .px(px(12.))
                                             .rounded(px(6.))
+                                            .bg(surface_rgba(composer_paint.send_fill))
+                                            .text_size(px(12.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(surface_rgba(composer_paint.send_text))
                                             .flex()
                                             .items_center()
-                                            .justify_center()
-                                            .text_color(text_secondary)
-                                            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
                                             .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.hub.set_section(HubSection::Drafts);
-                                                cx.notify();
+                                            .on_click(cx.listener({
+                                                let conversation_id = conversation_id.clone();
+                                                move |this, _, window, cx| {
+                                                    let Some(text) = composer_text_on_enter(
+                                                        false,
+                                                        &this.chat_draft.read(cx).value(),
+                                                    ) else {
+                                                        return;
+                                                    };
+                                                    let sent = this.hub.submit_open_composer(
+                                                        &conversation_id,
+                                                        &text,
+                                                    );
+                                                    if sent.is_ok()
+                                                        && !this.hub.composer_keeps_text()
+                                                    {
+                                                        this.chat_draft.update(cx, |input, cx| {
+                                                            input.set_value("", window, cx);
+                                                        });
+                                                    }
+                                                    cx.notify();
+                                                }
                                             }))
-                                            .child(
-                                                svg()
-                                                    .path(
-                                                        surface::LucideIcon::Sparkles.asset_path(),
-                                                    )
-                                                    .size(px(15.))
-                                                    .text_color(text_secondary),
-                                            ),
+                                            .child(send_label),
                                     ),
                             )
-                            .child(
-                                div()
-                                    .id("chat-send")
-                                    .h(px(28.))
-                                    .px(px(12.))
-                                    .rounded(px(6.))
-                                    .bg(surface_rgba(composer_paint.send_fill))
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(surface_rgba(composer_paint.send_text))
-                                    .flex()
-                                    .items_center()
-                                    .cursor_pointer()
-                                    .on_click(cx.listener({
-                                        let conversation_id = conversation_id.clone();
-                                        move |this, _, window, cx| {
-                                            let Some(text) = composer_text_on_enter(
-                                                false,
-                                                &this.chat_draft.read(cx).value(),
-                                            ) else {
-                                                return;
-                                            };
-                                            let sent = this
-                                                .hub
-                                                .submit_open_composer(&conversation_id, &text);
-                                            if sent.is_ok() && !this.hub.composer_keeps_text() {
-                                                this.chat_draft.update(cx, |input, cx| {
-                                                    input.set_value("", window, cx);
-                                                });
-                                            }
-                                            cx.notify();
-                                        }
-                                    }))
-                                    .child(send_label),
-                            ),
-                    );
+                    });
 
                 let undo_delete_bar = self.render_undo_delete_bar(cx);
                 let composer_mode_bar = self.render_composer_mode_bar(cx);
+                let voice_notice = self.render_voice_notice(cx);
+                let request_bar = self.render_chat_request_bar(cx);
                 let composer_wrap = div()
                     .w_full()
                     .flex_shrink_0()
@@ -913,6 +951,8 @@ impl XbabelHubView {
                                 .children(inline_draft_banner)
                                 .children(undo_delete_bar)
                                 .children(composer_mode_bar)
+                                .children(voice_notice)
+                                .children(request_bar)
                                 .child(composer_box),
                         ),
                     );

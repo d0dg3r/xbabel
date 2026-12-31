@@ -7,7 +7,9 @@ use gpui_kit::gpui::{App, Bounds, Pixels, RenderOnce};
 use xbabel_core::{DeviceChoice, ShareKind, SharePicker, ShareSource};
 
 use super::*;
-use crate::controller::{CallAudioPopoverState, CallCameraOption, CallShareToolbarState};
+use crate::controller::{
+    CallAudioPopoverState, CallCameraOption, CallShareToolbarState, CallVolumeView,
+};
 use crate::surface::{CallDockRoom, CallMenuPlacement};
 
 /// The control dock at the bottom of the stage, and the open menus above it.
@@ -206,7 +208,55 @@ pub(super) struct AudioMenu {
     pub(super) heading_face: surface::TypeFace,
     pub(super) row_face: surface::TypeFace,
     pub(super) noise_pills: Vec<AnyElement>,
+    /// Only for a **Call** whose **Provider** can change its volume.
+    pub(super) volume: Option<Div>,
     pub(super) refresh: AnyElement,
+}
+
+/// One click in the volume row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum VolumeChange {
+    Quieter,
+    Louder,
+    ToggleSpeaker,
+}
+
+/// Volume of the **Call**: quieter, the percentage, louder, and the speaker mute.
+pub(super) fn volume_row(
+    view: CallVolumeView,
+    heading_face: surface::TypeFace,
+    row_face: surface::TypeFace,
+    change: impl Fn(&VolumeChange, &mut Window, &mut App) + 'static,
+) -> Div {
+    let change = Rc::new(change);
+    let button = |id: &'static str, label: &'static str, step: VolumeChange| {
+        let change = Rc::clone(&change);
+        menu_row(id, row_face, label, move |window, cx| {
+            change(&step, window, cx)
+        })
+    };
+    let mute = button(
+        "call-volume-mute",
+        view.mute_label,
+        VolumeChange::ToggleSpeaker,
+    )
+    .when(view.muted, |row| {
+        row.bg(surface_rgba(
+            surface::calls_obsidian_surface().selected_row_bg,
+        ))
+    });
+    v_flex()
+        .gap_1()
+        .child(XbabelHubView::shell_text(heading_face, view.heading))
+        .child(
+            h_flex()
+                .items_center()
+                .gap_1()
+                .child(button("call-volume-quieter", "−", VolumeChange::Quieter))
+                .child(XbabelHubView::shell_text(row_face, view.percent_label))
+                .child(button("call-volume-louder", "+", VolumeChange::Louder))
+                .child(mute),
+        )
 }
 
 pub(super) fn audio_menu(
@@ -219,6 +269,7 @@ pub(super) fn audio_menu(
         heading_face,
         row_face,
         noise_pills,
+        volume,
         refresh,
     } = menu;
     let (pick_input, pick_output) = (Rc::new(pick_input), Rc::new(pick_output));
@@ -260,6 +311,7 @@ pub(super) fn audio_menu(
         .child(v_flex().gap_1().children(inputs))
         .child(heading(state.speaker_heading))
         .child(v_flex().gap_1().children(outputs))
+        .children(volume)
         .child(h_flex().justify_end().child(refresh))
 }
 
@@ -349,12 +401,31 @@ impl XbabelHubView {
         )
         .into_any_element();
         let (input_id, output_id) = (account_id.clone(), account_id.clone());
+        let heading_face = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body);
+        let row_face = self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta);
+        let volume_id = account_id.clone();
+        let volume = self.hub.call_volume_view().map(|view| {
+            volume_row(
+                view,
+                heading_face,
+                row_face,
+                cx.listener(move |this, change: &VolumeChange, _, cx| {
+                    let _ = match change {
+                        VolumeChange::Quieter => this.hub.step_call_volume(&volume_id, false),
+                        VolumeChange::Louder => this.hub.step_call_volume(&volume_id, true),
+                        VolumeChange::ToggleSpeaker => this.hub.toggle_call_speaker(&volume_id),
+                    };
+                    cx.notify();
+                }),
+            )
+        });
         audio_menu(
             AudioMenu {
                 state,
-                heading_face: self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Body),
-                row_face: self.shell_face(surface::ShellPage::Calls, surface::ShellStep::Meta),
+                heading_face,
+                row_face,
                 noise_pills,
+                volume,
                 refresh,
             },
             cx.listener(move |this, choice: &DeviceChoice, _, cx| {
@@ -426,10 +497,12 @@ mod tests {
     };
     use xbabel_core::{DeviceChoice, NoiseSuppression, ShareKind, SharePicker, ShareSource};
 
-    use super::{AudioMenu, DockStack, audio_menu, camera_menu, share_menu};
+    use super::{
+        AudioMenu, DockStack, VolumeChange, audio_menu, camera_menu, share_menu, volume_row,
+    };
     use crate::controller::{
         CallAudioDeviceOption, CallAudioPopoverState, CallCameraOption, CallNoiseOption,
-        CallShareToolbarState,
+        CallShareToolbarState, CallVolumeView,
     };
     use crate::surface;
 
@@ -483,6 +556,16 @@ mod tests {
                 selected: index == 0,
             })
             .collect()
+    }
+
+    fn volume_view() -> CallVolumeView {
+        CallVolumeView {
+            percent: 40,
+            muted: false,
+            heading: "Volume",
+            percent_label: "40 %".into(),
+            mute_label: "Mute speaker",
+        }
     }
 
     fn share_state(picker: SharePicker, windows: usize) -> CallShareToolbarState {
@@ -548,6 +631,12 @@ mod tests {
                         heading_face: face(),
                         row_face: face(),
                         noise_pills: vec![marker(NOISE, 34.)],
+                        volume: Some(volume_row(volume_view(), face(), face(), {
+                            let picked = Rc::clone(&self.picked);
+                            move |change: &VolumeChange, _: &mut Window, _: &mut gpui::App| {
+                                picked.borrow_mut().push(format!("{change:?}"));
+                            }
+                        })),
                         refresh: marker(REFRESH, 30.),
                     },
                     pick(),
@@ -702,6 +791,40 @@ mod tests {
                 scroll(window, AUDIO_MENU, 5000.);
                 assert!(shows(window, AUDIO_MENU, NOISE));
             });
+        }
+    }
+
+    #[test]
+    fn the_volume_row_of_the_audio_menu_steps_and_mutes() {
+        for height in [TALL, COMPACT] {
+            on_stage(height, Menu::Audio(1), |picked, window| {
+                for row in [
+                    "call-volume-quieter",
+                    "call-volume-louder",
+                    "call-volume-mute",
+                ] {
+                    if !shows(window, AUDIO_MENU, row) {
+                        scroll(window, AUDIO_MENU, -5000.);
+                    }
+                    assert!(shows(window, AUDIO_MENU, row), "{row}");
+                    click(window, row);
+                }
+                assert_eq!(*picked.borrow(), ["Quieter", "Louder", "ToggleSpeaker"]);
+            });
+        }
+    }
+
+    /// The menu of the live **Call** sends its volume row to the **Hub**.
+    #[test]
+    fn the_audio_menu_hands_the_volume_to_the_hub() {
+        let source = include_str!("dock_menus.rs");
+        let shell = source.split("mod tests").next().expect("shell");
+        for call in [
+            "call_volume_view()",
+            "step_call_volume(",
+            "toggle_call_speaker(",
+        ] {
+            assert!(shell.contains(call), "{call}");
         }
     }
 

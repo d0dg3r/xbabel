@@ -29,6 +29,7 @@ pub(crate) fn start_desktop_services(
     linux_tray::install_from_session_environment(hub);
     linux_hotkeys::install_from_session_environment(hub);
     computer_call_devices::install_pipewire_at_hub_start(hub);
+    computer_voice::install_at_hub_start(hub);
     jitsi_call::install_at_hub_start(hub, tokio_runtime.handle());
     let screen = std::env::var("XBABEL_SCREEN").ok();
     #[cfg(feature = "screenshot-fixtures")]

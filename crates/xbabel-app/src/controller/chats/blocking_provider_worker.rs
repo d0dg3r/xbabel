@@ -237,6 +237,8 @@ pub(crate) fn run_action(
             conversation_id,
             text,
         } => provider.send_text(&conversation_id, &text),
+        // No blocking method sends one: only a **Provider** with the action pair offers it.
+        A::SendVoice { .. } => Err(ProviderError::unsupported("send_voice")),
         A::SendReply {
             conversation_id,
             text,
@@ -297,6 +299,9 @@ pub(crate) fn run_action(
             return provider
                 .create_scheduled_message(&conversation_or_channel_id, &text, send_at_epoch_secs)
                 .map(ChatActionOutcome::Scheduled);
+        }
+        A::AnswerChatRequest { .. } => {
+            return Err(ProviderError::unsupported("answer_chat_request"));
         }
         A::LoadOlderMessages { conversation_id } => {
             return provider

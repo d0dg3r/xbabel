@@ -99,21 +99,44 @@ async fn a_code_block_locks_the_edit() {
     assert!(read(fence).await.edit_locked);
 }
 
-#[tokio::test]
-async fn a_file_or_card_locks_the_edit() {
-    let files = r#"[{"fileName":"plan.pdf","objectUrl":"https://example.com/plan.pdf"}]"#;
-    let cards = r#"[{"cardClientId":"c1","content":{"type":"AdaptiveCard"}}]"#;
+const PLAN: &str = r#"[{"fileName":"plan.pdf","objectUrl":"https://example.com/plan.pdf"}]"#;
+const VOTE: &str = r#"[{"cardClientId":"c0ffee","content":{"type":"AdaptiveCard"}}]"#;
 
-    assert!(
-        read(with_property("<p>the plan</p>", "files", files))
-            .await
-            .edit_locked
+#[tokio::test]
+async fn an_edit_of_a_message_with_a_file_or_card_sends_both_again() {
+    for (name, listed) in [("files", PLAN), ("cards", VOTE)] {
+        let message = with_property("<p>the plan</p>", name, listed);
+        assert!(!read(message.clone()).await.edit_locked, "{name}");
+
+        let body = written_body(message, "the new plan").await;
+
+        assert_eq!(body["content"], "the new plan");
+        assert_eq!(body["properties"][name], listed, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn the_mark_of_a_card_beside_the_words_stays_where_it_was() {
+    let mark = "<attachment id=\"c0ffee\"></attachment>";
+    for (content, edited) in [
+        (format!("<p>vote</p>{mark}"), format!("vote now{mark}")),
+        (format!("{mark}<p>vote</p>"), format!("{mark}vote now")),
+    ] {
+        let message = with_property(&content, "cards", VOTE);
+        let line = read(message.clone()).await;
+        assert!(!line.edit_locked, "{content}");
+        assert_eq!(line.own_text.unwrap_or(line.body), "vote");
+
+        assert_eq!(written_body(message, "vote now").await["content"], edited);
+    }
+    let between = with_property(&format!("<p>a {mark} b</p>"), "cards", VOTE);
+    assert!(read(between).await.edit_locked, "a card between the words");
+    let unlisted = with_property(
+        "<p>a</p><attachment id=\"beef\"></attachment>",
+        "cards",
+        VOTE,
     );
-    assert!(
-        read(with_property("<p>vote</p>", "cards", cards))
-            .await
-            .edit_locked
-    );
+    assert!(read(unlisted).await.edit_locked, "a mark no card names");
 }
 
 #[tokio::test]
@@ -157,14 +180,19 @@ async fn a_reply_stays_open_and_names_the_users_own_words() {
     assert_eq!(line.body, "Bea Example\nlunch?\nyes, at noon");
 }
 
-/// The content an edit of `message` writes.
-async fn written(message: Value, words: &str) -> String {
-    let transport = Canned::answering(vec![message, json!({})]);
+/// What an edit of `message` writes.
+async fn written_body(message: Value, words: &str) -> Value {
+    let transport = Canned::answering(vec![message.clone(), message, json!({})]);
     edit_org_message(&transport, ADA, "1000", words, "emea")
         .await
         .expect("edit");
     let requests = transport.requests.lock().unwrap();
-    let body = requests[1].body.as_ref().expect("edit body");
+    requests[2].body.clone().expect("edit body")
+}
+
+/// The content an edit of `message` writes.
+async fn written(message: Value, words: &str) -> String {
+    let body = written_body(message, words).await;
     body["content"].as_str().expect("content").to_owned()
 }
 
@@ -254,7 +282,7 @@ async fn a_message_of_another_type_than_text_or_html_locks_the_edit() {
 }
 
 #[tokio::test]
-async fn a_property_that_is_not_an_empty_list_locks_the_edit() {
+async fn a_property_of_an_unknown_form_locks_the_edit() {
     for name in ["files", "cards", "mentions"] {
         for value in [
             json!({ "a": 1 }),
@@ -411,4 +439,44 @@ fn an_edit_shown_before_the_reload_keeps_a_quote_the_words_do_not_end() {
     assert_eq!(lines[0].body, shown, "kept until the reload");
     assert_eq!(lines[0].own_text.as_deref(), Some("own ``` y"));
     assert!(lines[0].edited);
+}
+
+/// A comment above two forwarded messages, as Teams stores it.
+fn forward(comment: &str) -> (Value, String) {
+    let quote = |text: &str| {
+        format!("<blockquote itemtype=\"http://schema.skype.com/Forward\">{text}</blockquote>")
+    };
+    let forwarded = format!(
+        "{}\n{}",
+        quote("<blockquote itemtype=\"http://schema.skype.com/Reply\">a</blockquote><p>b</p>"),
+        quote("<table><tr><td>1</td></tr></table>")
+    );
+    let mut message = html(&format!("{comment}{forwarded}"));
+    message["properties"] = json!({
+        "originalMessageContext": {"messageId": 42},
+        "originalMessageContext1": "{\"messageId\":\"43\"}"
+    });
+    (message, forwarded)
+}
+
+#[tokio::test]
+async fn the_comment_of_a_forward_can_be_edited_and_the_forward_stays() {
+    let (message, forwarded) = forward("<p>please read</p>");
+    let line = read(message.clone()).await;
+    assert!(!line.edit_locked);
+    assert_eq!(line.own_text.as_deref(), Some("please read"));
+
+    let body = written_body(message, "read this").await;
+
+    assert_eq!(body["content"], format!("read this{forwarded}"));
+    assert_eq!(
+        body["properties"]["originalMessageContext"]["messageId"],
+        42
+    );
+}
+
+#[tokio::test]
+async fn a_forward_whose_comment_holds_more_than_words_stays_locked() {
+    let (message, _) = forward("<p>see <img src=\"https://example.com/a.png\"></p>");
+    assert!(read(message).await.edit_locked);
 }

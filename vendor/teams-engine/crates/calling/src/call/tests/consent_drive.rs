@@ -112,6 +112,14 @@ async fn run_call(join_details: serde_json::Value, steps: Vec<Step>) -> (Vec<Str
 }
 
 async fn run_tab(tab: Arc<MeetingTab>, steps: Vec<Step>) -> (Vec<String>, Vec<bool>) {
+    // The **Call** mutes and unmutes the process-wide tap that other tests read.
+    let _tap_lock = crate::transcript_tap::share_microphone_tap_tests();
+    drive_tab(tab, steps).await
+}
+
+/// [`run_tab`] for a caller that holds the tap lock. Calls that run together on one thread share
+/// one guard: a second one would wait behind a waiting writer, and the writer behind the first.
+async fn drive_tab(tab: Arc<MeetingTab>, steps: Vec<Step>) -> (Vec<String>, Vec<bool>) {
     let during_consent = tab.during_consent.clone();
     let (engine, _events, _stop) = demo_engine(tab).await;
     let (mut handle, mut control) = crate::control::call_channel();
@@ -205,7 +213,9 @@ async fn run_tab(tab: Arc<MeetingTab>, steps: Vec<Step>) -> (Vec<String>, Vec<bo
         &mut report,
         before_tick,
     ));
-    let result = timeout(Duration::from_secs(30), call).await;
+    // All calls of a test run share native WebRTC threads, which can stand still for half a minute
+    // on a busy machine. This only ends a call that hangs for good.
+    let result = timeout(Duration::from_secs(150), call).await;
     live.peers.iter().for_each(PeerConnection::close);
     assert!(matches!(result, Ok(Ok(()))) && finished, "{result:?}");
     let log = timeline
@@ -718,6 +728,7 @@ impl Expected {
 
 #[tokio::test]
 async fn the_microphone_follows_the_rules_in_every_order_of_events() {
+    let _tap_lock = crate::transcript_tap::share_microphone_tap_tests();
     let mut orders = Event::orders();
     // A reconnect takes seconds, so these run together. Too many calls at once time out.
     orders.sort_by_key(|events| events.contains(&Event::Reconnect));
@@ -740,7 +751,7 @@ async fn check_order(events: [Event; 3]) {
     ];
     steps.extend(events.iter().flat_map(|event| event.steps()));
     steps.extend([Settled, MicAfter(events)]);
-    run_tab(Arc::new(tab), steps).await;
+    drive_tab(Arc::new(tab), steps).await;
 }
 
 /// Whether Teams lists the consent of the user.

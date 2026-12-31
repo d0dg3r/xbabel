@@ -1,6 +1,15 @@
 use super::dock_menus::DockStack;
-use super::tile_marks::{mic_off_icon, reaction_badge, remote_tile_frame};
+use super::tile_marks::{mic_off_icon, origin_badge, reaction_badge, remote_tile_frame};
 use super::*;
+
+/// A dock button the organizer turned off looks unavailable. It still says why on a click.
+fn dock_toggle_look(button: Stateful<Div>, turned_off: bool, hover_bg: Rgba) -> Stateful<Div> {
+    if turned_off {
+        button.opacity(0.4).cursor_not_allowed()
+    } else {
+        button.cursor_pointer().hover(move |s| s.bg(hover_bg))
+    }
+}
 
 impl XbabelHubView {
     pub(super) fn render_call_media_stage(
@@ -12,6 +21,8 @@ impl XbabelHubView {
     ) -> impl IntoElement {
         let now = std::time::Instant::now();
         let stage_vm = self.hub.call_stage_view_model();
+        let drawn_tiles = &self.cockpit_ui.drawn_tiles;
+        drawn_tiles.start_frame();
         let mute_id = account_id.clone();
         let toggle_cam_id = account_id.clone();
         let picker_id = account_id.clone();
@@ -46,6 +57,7 @@ impl XbabelHubView {
         let calls_surface = surface::calls_obsidian_surface();
         let dock_surface = surface::call_control_dock_surface();
         let icons = call_dock_button_icons(is_muted, camera_on, is_sharing);
+        let turned_off = self.hub.active_call_turned_off();
         let dock_bg = surface_rgba(dock_surface.dock_bg);
         let dock_hover_bg = surface_rgba(dock_surface.dock_hover_bg);
         let dock_border = surface_rgba(dock_surface.dock_border);
@@ -108,8 +120,7 @@ impl XbabelHubView {
                             .pl_2p5()
                             .pr_2()
                             .rounded_l_full()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(button_hover_bg))
+                            .map(|el| dock_toggle_look(el, turned_off.microphone, button_hover_bg))
                             .tooltip(move |window, cx| {
                                 gpui_kit::component::tooltip::Tooltip::new(mute_label)
                                     .build(window, cx)
@@ -183,8 +194,7 @@ impl XbabelHubView {
                             .pl_2p5()
                             .pr_2()
                             .rounded_l_full()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(button_hover_bg))
+                            .map(|el| dock_toggle_look(el, turned_off.camera, button_hover_bg))
                             .tooltip(move |window, cx| {
                                 gpui_kit::component::tooltip::Tooltip::new(camera_toggle_label)
                                     .build(window, cx)
@@ -299,6 +309,7 @@ impl XbabelHubView {
                     }),
             )
             .children(self.render_call_hold_button(account_id, cx))
+            .children(self.render_call_timer_button(cx))
             .child(
                 div()
                     .id("call-dock-divider")
@@ -365,6 +376,21 @@ impl XbabelHubView {
         if let Some(lobby_bar) = self.render_call_lobby_bar(paints, cx) {
             stage = stage.child(lobby_bar);
         }
+        if let Some(held_bar) = self.render_held_call_bar(paints, cx) {
+            stage = stage.child(held_bar);
+        }
+        if let Some(timer_bar) = self.render_call_timer_bar(paints, cx) {
+            stage = stage.child(timer_bar);
+        }
+        if let Some(room_bar) = self.render_room_sound_bar(paints, cx) {
+            stage = stage.child(room_bar);
+        }
+        if let Some(alone_bar) = self.render_call_alone_bar(paints, cx) {
+            stage = stage.child(alone_bar);
+        }
+        if let Some(notice_bar) = self.render_call_notice_bar(paints, cx) {
+            stage = stage.child(notice_bar);
+        }
         if let Some(question_bar) = self.render_call_share_question_bar(paints, cx) {
             stage = stage.child(question_bar);
         }
@@ -418,6 +444,7 @@ impl XbabelHubView {
                                             } else {
                                                 border_subtle
                                             })
+                                            .child(drawn_tiles.measure(&tile.participant_id))
                                             .child(if let Some(image) = tile_image {
                                                 img(ImageSource::Render(image))
                                                     .size_full()
@@ -473,7 +500,10 @@ impl XbabelHubView {
                                                     .child(Self::shell_text(
                                                         meta,
                                                         tile.display_name.clone(),
-                                                    )),
+                                                    ))
+                                                    .children(tile.origin_mark.map(|mark| {
+                                                        origin_badge(mark, icon_secondary)
+                                                    })),
                                             )
                                             .when_some(frame.reaction, |tile_el, glyph| {
                                                 tile_el.child(reaction_badge(
@@ -558,6 +588,11 @@ impl XbabelHubView {
                                                     meta,
                                                     tile.display_name.clone(),
                                                 ))
+                                                .children(
+                                                    tile.origin_mark.map(|mark| {
+                                                        origin_badge(mark, icon_secondary)
+                                                    }),
+                                                )
                                         })),
                                 )
                                 .child(
@@ -774,6 +809,7 @@ impl XbabelHubView {
                                     } else {
                                         border_subtle
                                     })
+                                    .child(drawn_tiles.measure(&tile.participant_id))
                                     .child(if let Some(image) = tile_image {
                                         img(ImageSource::Render(image))
                                             .size_full()
@@ -827,7 +863,11 @@ impl XbabelHubView {
                                             .child(Self::shell_text(
                                                 meta,
                                                 tile.display_name.clone(),
-                                            )),
+                                            ))
+                                            .children(
+                                                tile.origin_mark
+                                                    .map(|mark| origin_badge(mark, icon_secondary)),
+                                            ),
                                     )
                                     .when_some(frame.reaction, |tile_el, glyph| {
                                         tile_el.child(reaction_badge(
@@ -890,5 +930,25 @@ impl XbabelHubView {
                 .collect(),
             dock: floating_dock.into_any_element(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dock_toggle_look;
+    use gpui::{CursorStyle, InteractiveElement, Styled, div, rgb};
+
+    #[test]
+    fn a_device_the_organizer_turned_off_has_a_dimmed_button_without_a_pointer() {
+        let look = |turned_off| {
+            let mut button = dock_toggle_look(div().id("mute"), turned_off, rgb(0));
+            let style = button.style().clone();
+            (style.opacity, style.mouse_cursor)
+        };
+        assert_eq!(
+            look(true),
+            (Some(0.4), Some(CursorStyle::OperationNotAllowed))
+        );
+        assert_eq!(look(false), (None, Some(CursorStyle::PointingHand)));
     }
 }

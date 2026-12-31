@@ -1,0 +1,10 @@
+[package]
+name = "screen-reader-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+gpui-kit = "=0.7.1"

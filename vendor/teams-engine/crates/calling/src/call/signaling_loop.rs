@@ -1693,6 +1693,8 @@ pub(super) async fn on_callback(
             }
         }
         Ok(CallEvent::RosterUpdate(body)) => {
+            let in_roster_before =
+                (s.roster.members().iter()).any(|member| member.mri == s.own_mri);
             let server_muted_before = s.muted
                 && s.roster
                     .members()
@@ -1729,6 +1731,9 @@ pub(super) async fn on_callback(
                 {
                     silence_for_server_mute(audio, s.software_audio.as_ref(), control);
                     s.muted = true;
+                    if in_roster_before {
+                        control.send(CallUpdate::Notice(MUTED_BY_SOMEONE_NOTICE.into()));
+                    }
                 } else if s.muted && own_server_muted && !server_muted_before {
                     // An organizer mute supersedes the system switch even if
                     // the microphone is already silent in a parked meeting.
@@ -1777,6 +1782,7 @@ pub(super) async fn on_callback(
                         ShareEnd::Takeover(reason),
                     );
                 }
+                announced_shares::follow(s, options, live, control, timeline);
                 send_receive_change(control, s.video.reselect(&s.roster));
                 if let Some(replacement) = s.roster.transfer_replacement(&s.own_mri)
                     && s.sent_replacement.as_ref() != Some(&replacement)
@@ -1800,6 +1806,16 @@ pub(super) async fn on_callback(
                 if audio_only != s.recording_audio_only {
                     s.recording_audio_only = audio_only;
                     control.send(CallUpdate::RecordingAudioOnly(audio_only));
+                }
+                let spoken_language = s
+                    .roster
+                    .caption_bot()
+                    .and_then(|bot| bot.spoken_language.clone());
+                if let Some(language) =
+                    spoken_language.filter(|language| s.spoken_language.as_ref() != Some(language))
+                {
+                    s.spoken_language = Some(language.clone());
+                    control.send(CallUpdate::SpokenLanguage(language));
                 }
                 if s.caption_flow.wanted() {
                     run_bot_steps(
@@ -1836,9 +1852,19 @@ pub(super) async fn on_callback(
                 }
             }
         }
+        Ok(CallEvent::AddParticipantSuccess(_)) if s.merge_pending && !s.bot_pending => {
+            s.merge_pending = false;
+            timeline.record("merge calls", "done");
+            control.send(CallUpdate::MergeResult { succeeded: true });
+        }
         Ok(CallEvent::AddParticipantFailure(body)) => {
             let bot_add = s.bot_pending;
             s.bot_pending = false;
+            if !bot_add && std::mem::take(&mut s.merge_pending) {
+                timeline.record("merge calls failed", outcome_summary(&body));
+                control.send(CallUpdate::MergeResult { succeeded: false });
+                return Ok(DriveStep::Next);
+            }
             if !bot_add
                 && s.callee_gate
                     .callees_failed(failed_participant_count(&body))
@@ -1887,33 +1913,10 @@ pub(super) async fn on_callback(
             }
         }
         Ok(CallEvent::ContentShareUpdate(body)) => {
-            let parsed = whiteboard::content_share(&body);
-            let conference_share_live =
-                s.layout == Layout::Conference && s.local_video.share_live();
-            if s.share_takeover.on_content_share_update(
-                parsed.as_ref(),
-                &s.own_mri,
-                conference_share_live,
-                s.local_hold || s.hold_asked(),
-            ) {
-                commands::stop_mixer_share(
-                    s,
-                    options,
-                    live,
-                    control,
-                    timeline,
-                    ShareEnd::Takeover(ShareStolenReason::RemoteContentShare),
-                );
-            }
-            if whiteboard::apply_content_share_update(&mut s.content_share, &body) {
-                control.send(CallUpdate::Whiteboard(s.content_share.clone()));
-            }
+            announced_shares::on_update(s, options, live, control, timeline, &body);
         }
         Ok(CallEvent::ContentShareEnd(body)) => {
-            s.share_takeover.on_content_share_ended(&body);
-            if whiteboard::apply_content_share_end(&mut s.content_share, &body) {
-                control.send(CallUpdate::Whiteboard(None));
-            }
+            announced_shares::on_end(s, options, live, control, timeline, &body);
         }
         Ok(CallEvent::Transfer(event)) => match event {
             TransferEvent::Accepted => timeline.record("transfer accepted", "by the target"),
@@ -2160,6 +2163,19 @@ pub(super) async fn on_callback(
                 control.send(CallUpdate::Notice(notice.to_owned()));
             }
         }
+        Ok(CallEvent::UpdateMeetingStatesStatus(body)) => {
+            match s.meeting_timer.handle_status_response(&body) {
+                TimerStatusOutcome::Ignored | TimerStatusOutcome::Confirmed(None) => {}
+                TimerStatusOutcome::Confirmed(Some(state)) => {
+                    control.send(CallUpdate::MeetingTimer(state));
+                }
+                TimerStatusOutcome::Failed { rolled_back } => {
+                    timeline.record("meeting timer rejected", body.to_string());
+                    control.send(CallUpdate::MeetingTimer(rolled_back));
+                    control.send(CallUpdate::Notice(MEETING_TIMER_FAILED_NOTICE.into()));
+                }
+            }
+        }
         Ok(_) => {}
         Err(error) => {
             timeline.record("callback not understood", error.to_string());
@@ -2205,17 +2221,29 @@ pub(super) fn apply_conversation_update(
     timeline: &Timeline,
     body: &serde_json::Value,
 ) {
-    if let Some(thread) = chat_thread_id(body)
-        && s.meeting_chat.as_ref() != Some(&thread)
-    {
-        control.send(CallUpdate::MeetingChat(thread.clone()));
-        s.meeting_chat = Some(thread);
+    if let Some((thread, message_id)) = chat_group(body) {
+        if s.meeting_chat.as_ref() != Some(&thread) {
+            control.send(CallUpdate::MeetingChat(thread.clone()));
+            s.meeting_chat = Some(thread.clone());
+            s.meeting_chat_post = None;
+        }
+        if let Some(message_id) = message_id {
+            let next_post = (thread.clone(), message_id.clone());
+            if s.meeting_chat_post.as_ref() != Some(&next_post) {
+                control.send(CallUpdate::MeetingChatPost {
+                    thread_id: thread,
+                    message_id,
+                });
+                s.meeting_chat_post = Some(next_post);
+            }
+        }
     }
     if s.capability.apply(body) {
         control.send(CallUpdate::Capability(s.capability));
     }
     follow_roster_consent(s, live, control, timeline);
     let change = s.recording_status.apply(body);
+    s.capture_notice.observe(change, std::time::Instant::now());
     if let Some(on) = change.recording {
         control.send(CallUpdate::Recording(on));
         if on {
@@ -2232,6 +2260,9 @@ pub(super) fn apply_conversation_update(
     }
     if let Some(required) = change.consent_required {
         require_consent(s, live, control, timeline, required);
+    }
+    if let Some(timer) = s.meeting_timer.apply(body) {
+        control.send(CallUpdate::MeetingTimer(timer));
     }
     if !s.main_meeting_sent
         && let Some(main) = breakout::main_meeting_target(body)
@@ -2393,6 +2424,16 @@ pub(super) async fn on_peer_event(
                         control.send(CallUpdate::Captions(CaptionState::On));
                     }
                     control.send(CallUpdate::Caption(named_caption(entry, &s.roster)));
+                }
+                for detection in parse_language_detections(&message.payload) {
+                    let started_by = s
+                        .roster
+                        .caption_bot()
+                        .and_then(|bot| bot.transcript_by.as_deref());
+                    control.send(CallUpdate::LanguageDetected {
+                        detection,
+                        transcript_is_mine: started_by == Some(s.own_mri.as_str()),
+                    });
                 }
             }
         }

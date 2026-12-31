@@ -28,9 +28,9 @@ An edit never silently loses content. A leading reply quote stays as it is, and 
 ## Implementation Decisions
 
 - The **Provider** sets `ChatLine::edit_locked` from the stored message. The **Hub** already offers no edit then.
-- The rule is an allow list: plain text and formatting tags, links, emoji images and a reply quote can be written back. Any other element, any other `itemtype`, code, and the `files`, `cards` or `mentions` properties lock. An unknown element locks.
+- The rule is an allow list: plain text and formatting tags, links, emoji images and a reply quote can be written back. Any other element, any other `itemtype`, code, and the `mentions` property lock. An unknown element locks.
 - Also locked: a horizontal rule, an `<a>` with an address that reads as no link, an unknown HTML entity, a tag that never ends, and any message type other than `Text` and `RichText/Html` (call events included).
-- A `files`, `cards` or `mentions` property is open only when missing, null, `""`, `[]` or `"[]"`.
+- A `mentions` property is open only when missing, null, `""`, `[]` or `"[]"`. A `files` or `cards` property is also open when it is a list of objects: since teams-engine-upstream-wave-3 ticket 10 the engine sends both again. The mark of a listed card beside the words stays where it was.
 - An emoji `alt` counts as a character only without letters.
 - `ChatLine::own_text` holds what the composer shows where `body` also holds quoted words. The stream keeps showing `body`.
 - The edit reads the original first, as before. A locked original is not written.

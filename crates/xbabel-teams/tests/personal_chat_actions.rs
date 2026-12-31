@@ -162,10 +162,10 @@ fn an_action_personal_does_not_support_finishes_at_once_with_the_not_researched_
     let mut chat = personal_chat(&runtime, &page);
 
     let ticket = chat
-        .begin_chat_action(ChatAction::EditMessage {
+        .begin_chat_action(ChatAction::SendGif {
             conversation_id: MIA_CHAT.into(),
-            message_id: "1765360000200".into(),
-            text: "zwei".into(),
+            gif_url: "https://example.org/a.gif".into(),
+            title: "zwei".into(),
         })
         .expect("an unsupported action still gets a ticket");
 
@@ -175,10 +175,10 @@ fn an_action_personal_does_not_support_finishes_at_once_with_the_not_researched_
     let err = finished[0]
         .result
         .clone()
-        .expect_err("edit is not researched");
+        .expect_err("a GIF is not researched");
     assert_eq!(err.kind, ProviderErrorKind::NotResearched);
     assert!(
-        err.message.contains("edit"),
+        err.message.contains("gif"),
         "names the action: {}",
         err.message
     );

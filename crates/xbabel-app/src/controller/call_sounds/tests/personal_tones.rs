@@ -159,6 +159,38 @@ fn a_ringing_outgoing_teams_personal_call_asks_for_no_sound() {
 }
 
 #[test]
+fn a_teams_personal_call_the_engine_placed_asks_for_the_ringback() {
+    let PlacingPersonal {
+        mut hub,
+        personal,
+        log,
+        ..
+    } = placing_personal_hub();
+    let (commands, _sent) = tokio::sync::mpsc::unbounded_channel();
+    let (_events, events) = tokio::sync::mpsc::unbounded_channel();
+    hub.attach_call_provider(Box::new(
+        xbabel_teams::org_call::TeamsOrgLiveCallProvider::new_personal(
+            personal.clone(),
+            commands,
+            events,
+        ),
+    ));
+    hub.place_call(MIA).expect("the engine places the Call");
+    hub.apply_call_event(
+        personal,
+        xbabel_core::CallEvent::Progress(xbabel_core::CallProgress::Ringing),
+    );
+    assert_eq!(
+        log.borrow().last(),
+        Some(&Heard::Play(
+            CallSound::Ringback,
+            DeviceChoice::SystemDefault
+        )),
+        "no page rings for this Call, so the Hub does"
+    );
+}
+
+#[test]
 fn a_connected_teams_personal_call_that_ends_asks_for_the_end_tone_on_the_saved_speaker() {
     let PlacingPersonal {
         mut hub,

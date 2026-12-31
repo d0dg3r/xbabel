@@ -1,6 +1,7 @@
 mod copy_calendar;
 mod copy_call_cockpit;
 mod copy_chat_accounts;
+mod copy_chat_request;
 mod copy_google;
 mod copy_hub;
 mod copy_hub_2;
@@ -8,9 +9,11 @@ mod copy_hub_3;
 pub(crate) use copy_hub_3::chat_provider_missing;
 mod copy_invitations;
 mod copy_jitsi;
+mod copy_policy_mark;
 mod copy_status_error;
 mod copy_teams;
 mod copy_transcript;
+mod copy_voice;
 
 use super::*;
 

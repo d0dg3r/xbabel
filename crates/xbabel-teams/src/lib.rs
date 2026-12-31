@@ -11,8 +11,10 @@ pub mod personal_call;
 pub mod personal_chat;
 mod personal_page_sounds;
 pub mod pipe_transport;
+mod send_once;
 pub mod session;
 pub mod transcript_tap;
+mod voice_message;
 
 /// In-tree Teams engine libraries re-exported at the Provider seam.
 pub mod teams_engine {

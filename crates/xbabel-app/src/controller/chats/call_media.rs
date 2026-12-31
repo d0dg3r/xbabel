@@ -2,6 +2,13 @@ use super::*;
 
 impl HubController {
     pub fn mute_call(&mut self, account_id: &AccountId, muted: bool) -> Result<(), ProviderError> {
+        if !muted && self.microphone_is_turned_off(account_id) {
+            return Ok(());
+        }
+        // The line on the stage says why, and has the button that changes it.
+        if !muted && self.has_room_sound(account_id) {
+            return Ok(());
+        }
         if !muted && self.recording_consent_blocks_media() {
             self.note_recording_consent_notice("calls.notice.consent_first");
             return Ok(());
@@ -12,6 +19,9 @@ impl HubController {
             return Err(err);
         }
         self.call.call_muted = muted;
+        if !muted {
+            self.forget_call_mute_notice();
+        }
         Ok(())
     }
 
@@ -248,6 +258,9 @@ impl HubController {
         account_id: &AccountId,
         enabled: bool,
     ) -> Result<(), ProviderError> {
+        if enabled && self.camera_is_turned_off(account_id) {
+            return Ok(());
+        }
         if enabled && self.recording_consent_blocks_media() {
             self.note_recording_consent_notice("calls.notice.consent_first");
             return Ok(());
@@ -474,6 +487,7 @@ impl HubController {
                 remote_tiles.push(CallRemoteTile {
                     participant_id: tile.participant.id.clone(),
                     display_name: tile.participant.display_name.clone(),
+                    origin_mark: self.participant_origin_mark(&tile.participant.id),
                     image: self.resolve_participant_avatar(
                         &tile.participant.id,
                         tile.participant.email.as_deref(),
@@ -493,6 +507,7 @@ impl HubController {
                 remote_tiles.push(CallRemoteTile {
                     participant_id: id.clone(),
                     display_name: id.clone(),
+                    origin_mark: self.participant_origin_mark(id),
                     image: self.resolve_participant_avatar(id, None),
                     video_key: key.clone(),
                     has_video: true,
@@ -625,21 +640,18 @@ impl HubController {
 
     /// Apply a `CallEvent` from an async calling runtime or provider into Hub state.
     pub fn apply_call_event(&mut self, account_id: AccountId, event: xbabel_core::CallEvent) {
+        self.note_call_timer(&account_id, &event);
+        self.note_held_call(&account_id, &event);
         match event {
             xbabel_core::CallEvent::State(state) => match state {
                 CallState::Ended => {
-                    self.call_participant_marks
-                        .take_if(|(marked, _)| marked == &account_id);
-                    self.forget_call_lobby(&account_id);
-                    self.forget_call_hold(&account_id);
-                    self.forget_recording_consent(&account_id);
-                    self.forget_recording_running(&account_id);
-                    self.forget_call_reactions(&account_id);
+                    self.forget_live_call(&account_id);
                     if account_id == jitsi_hub_account_id() {
                         self.end_jitsi_meeting_chat();
                     }
                     self.end_call(&account_id);
                     self.publish_call_report_after_hangup(&account_id);
+                    self.take_back_held_call(&account_id);
                 }
                 CallState::Connected if account_id == jitsi_hub_account_id() => {
                     self.apply_reported_call(account_id, Some(CallState::Connected));
@@ -649,6 +661,9 @@ impl HubController {
             },
             xbabel_core::CallEvent::Muted(muted) => {
                 self.call.call_muted = muted;
+                if !muted {
+                    self.forget_call_mute_notice();
+                }
             }
             xbabel_core::CallEvent::MicSettings(settings) => {
                 self.call_mic_settings = settings;
@@ -761,6 +776,10 @@ impl HubController {
                 }
             }
             xbabel_core::CallEvent::Media(surface) => {
+                if account_id == jitsi_hub_account_id() {
+                    // Jitsi lists only the others, and has no other **Call**s than meetings.
+                    self.note_others_in_meeting(account_id, !surface.tiles.is_empty());
+                }
                 self.call.call_media_override = Some(surface);
             }
             xbabel_core::CallEvent::Lobby(waiting) => self.note_call_lobby(account_id, waiting),
@@ -780,12 +799,31 @@ impl HubController {
                 self.call.outgoing_call_progress = Some(progress);
                 self.sync_call_sound();
             }
+            // `note_call_timer` and `note_held_call` above.
+            xbabel_core::CallEvent::HeldCallMoved
+            | xbabel_core::CallEvent::HeldCallEnded
+            | xbabel_core::CallEvent::HeldCallMerged { .. }
+            | xbabel_core::CallEvent::MergeFailed
+            | xbabel_core::CallEvent::MeetingTimer(_)
+            | xbabel_core::CallEvent::MayRunMeetingTimer(_) => {}
+            xbabel_core::CallEvent::TurnedOffForMe(off) => {
+                self.note_turned_off_for_me(account_id, off)
+            }
+            xbabel_core::CallEvent::ParticipantOrigins(origins) => {
+                self.note_participant_origins(account_id, origins)
+            }
+            xbabel_core::CallEvent::OthersInMeeting(others) => {
+                self.note_others_in_meeting(account_id, others)
+            }
             xbabel_core::CallEvent::EndKind(kind) => self.note_call_end_kind(kind),
             xbabel_core::CallEvent::Hold(state) => self.note_call_hold(account_id, state),
             xbabel_core::CallEvent::RecordingConsentRequired(required) => {
                 self.note_recording_consent_required(account_id, required)
             }
             xbabel_core::CallEvent::RecordingRunning(running) => {
+                if !running {
+                    self.forget_recording_started();
+                }
                 self.note_recording_running(account_id, running)
             }
             xbabel_core::CallEvent::AudioSample(sample) => {
@@ -795,6 +833,15 @@ impl HubController {
                 self.note_call_hold_notice(&notice);
                 self.note_call_lobby_notice(&notice);
                 self.note_recording_consent_notice(&notice);
+                self.note_call_mute_notice(account_id, &notice);
+            }
+            xbabel_core::CallEvent::CaptureStarted {
+                recording,
+                transcription,
+                by,
+            } => self.note_capture_started(account_id, recording, transcription, by),
+            xbabel_core::CallEvent::PresentedContent(content) => {
+                self.note_presented_content(account_id, content)
             }
             xbabel_core::CallEvent::Renegotiating { .. } => {}
         }

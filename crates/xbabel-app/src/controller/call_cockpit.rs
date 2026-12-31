@@ -18,6 +18,8 @@ pub struct CockpitMailItem {
 pub struct CockpitParticipantChip {
     pub id: String,
     pub display_name: String,
+    /// «Extern», «Gast» or «Nicht verifiziert», drawn apart from the name.
+    pub origin_mark: Option<&'static str>,
     pub email: Option<String>,
     pub image: Option<String>,
     pub selected: bool,

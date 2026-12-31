@@ -211,7 +211,12 @@ fn the_shell_join_hands_the_pasted_link_to_the_hub() {
     use crate::ui_call_cockpit::dial::submit_meeting_link;
     let mut p = pasting();
 
-    let error = submit_meeting_link(&mut p.hub, &format!("  {SELF_HOSTED_URL} "), 11);
+    let error = submit_meeting_link(
+        &mut p.hub,
+        &format!("  {SELF_HOSTED_URL} "),
+        crate::controller::MeetingSound::Computer,
+        11,
+    );
 
     assert_eq!(error, None);
     assert_eq!(p.joins.borrow().as_slice(), [SELF_HOSTED_URL.to_string()]);

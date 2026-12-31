@@ -21,6 +21,7 @@ use xbabel_core::{
 
 use crate::TeamsSessionSpec;
 
+mod cookie_settings;
 mod start;
 
 pub use start::{DevToolsReadiness, TEAMS_START_CANCELLED, TeamsSessionReadiness};
@@ -687,49 +688,4 @@ fn cmdline_has_profile(cmdline: &str, profile: &str) -> bool {
         start = end;
     }
     false
-}
-
-/// Ungoogled/hardened Chromium defaults block third-party cookies, which stops
-/// MSAL5 from silently renewing expired 24h Entra SPA refresh tokens via
-/// hidden `login.microsoftonline.com` iframes (`AADSTS700084`). Only updates
-/// Chromium's cookie preference flags in `Default/Preferences`; never touches
-/// cookies or tokens (ADR-0004).
-fn ensure_third_party_cookies_allowed(profile_dir: &Path) {
-    let default_dir = profile_dir.join("Default");
-    if fs::create_dir_all(&default_dir).is_err() {
-        return;
-    }
-    let prefs_path = default_dir.join("Preferences");
-    let mut root: serde_json::Value = match fs::read_to_string(&prefs_path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| json!({})),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => json!({}),
-        Err(_) => return,
-    };
-    let Some(root_obj) = root.as_object_mut() else {
-        return;
-    };
-    let profile = root_obj.entry("profile").or_insert_with(|| json!({}));
-    let Some(profile_obj) = profile.as_object_mut() else {
-        return;
-    };
-    let already_ok = profile_obj
-        .get("cookie_controls_mode")
-        .and_then(serde_json::Value::as_i64)
-        == Some(0)
-        && profile_obj
-            .get("block_third_party_cookies")
-            .and_then(serde_json::Value::as_bool)
-            == Some(false);
-    if already_ok {
-        return;
-    }
-    profile_obj.insert("cookie_controls_mode".into(), json!(0));
-    profile_obj.insert("block_third_party_cookies".into(), json!(false));
-    let Ok(serialized) = serde_json::to_string(&root) else {
-        return;
-    };
-    let tmp_path = default_dir.join("Preferences.xbabel.tmp");
-    if fs::write(&tmp_path, serialized).is_ok() {
-        let _ = fs::rename(&tmp_path, &prefs_path);
-    }
 }

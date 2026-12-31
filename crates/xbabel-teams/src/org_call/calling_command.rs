@@ -19,6 +19,9 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
         CallCommand::SelectOutput(choice) => Some(calling::CallCommand::SelectOutput(
             to_calling_device_choice(choice),
         )),
+        CallCommand::SetSpeakerVolume(percent) => {
+            Some(calling::CallCommand::SetSpeakerVolume(*percent))
+        }
         CallCommand::RefreshDevices => Some(calling::CallCommand::RefreshDevices),
         CallCommand::SetCamera(on) => Some(calling::CallCommand::SetCamera(*on)),
         CallCommand::SelectCamera(choice) => Some(calling::CallCommand::SelectCamera(
@@ -44,11 +47,27 @@ pub fn to_calling_command(command: &CallCommand) -> Option<calling::CallCommand>
             mri: participant_id.clone(),
         }),
         CallCommand::AdmitAll => Some(calling::CallCommand::AdmitAll),
+        CallCommand::StartMeetingTimer(duration_ms) => Some(calling::CallCommand::MeetingTimer(
+            calling::MeetingTimerAction::Start {
+                duration_ms: *duration_ms,
+            },
+        )),
+        CallCommand::CancelMeetingTimer => Some(calling::CallCommand::MeetingTimer(
+            calling::MeetingTimerAction::Cancel,
+        )),
         CallCommand::Hold(on) => Some(calling::CallCommand::Hold(*on)),
         CallCommand::RecordingConsent => Some(calling::CallCommand::ConsentToRecording),
         CallCommand::Dial { .. }
         | CallCommand::Answer { .. }
         | CallCommand::Decline { .. }
+        // The bridge maps it: it depends on the widths sent before.
+        | CallCommand::SetTileWidths(_)
+        // The bridge keeps it for the **Call**.
+        | CallCommand::SetRoomSound(_)
+        // The bridge moves and merges its own two **Call**s.
+        | CallCommand::KeepHeldCall
+        | CallCommand::TakeBackHeldCall
+        | CallCommand::MergeHeldCall { .. }
         | CallCommand::ListCameras
         | CallCommand::RefreshShareSources => None,
     }

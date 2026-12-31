@@ -63,6 +63,7 @@ pub mod gain_stage;
 mod incoming_noise;
 pub mod meeting;
 pub mod meeting_options;
+pub mod meeting_timer;
 pub mod mic_chain;
 pub mod mic_effects;
 pub mod mic_processing;
@@ -105,7 +106,9 @@ pub mod video_quality;
 pub mod video_receive;
 pub mod video_send;
 mod voice_bitrate;
+mod voice_file;
 pub mod voice_high_pass;
+pub mod voice_recording;
 pub mod wav_dump;
 #[cfg(target_os = "linux")]
 pub mod wayland_dmabuf;
@@ -115,9 +118,11 @@ pub(crate) mod win_timer;
 pub use audio_io::AudioMode;
 pub use background::{BackgroundCache, BackgroundChoice, BackgroundPicture, DefaultBackground};
 pub use breakout::BreakoutMove;
-pub use call::{AcceptMode, CallOptions, CallReport, CallSpec, run_test_call};
+pub use call::{AcceptMode, CallOptions, CallReport, CallSpec, Click, PreparedCall, run_test_call};
 pub use camera::{CameraCaptureStats, CameraDevice, camera_entries};
-pub use captions::{CaptionEntry, CaptionState, SPOKEN_LANGUAGES};
+pub use captions::{
+    CaptionEntry, CaptionState, LanguageDetection, SPOKEN_LANGUAGES, spoken_language,
+};
 pub use control::{
     CallCommand, CallControl, CallHandle, CallUpdate, MicStatus, Progress, call_channel,
 };
@@ -132,6 +137,10 @@ pub use hold::HoldState;
 pub use incoming_noise::set_incoming_noise_suppression;
 pub use level::SpeakingDetector;
 pub use meeting_options::{MeetingOptions, OptionWrite};
+pub use meeting_timer::{
+    DEFAULT_TIMER_DURATION_MS, MAX_TIMER_DURATION_MS, MIN_TIMER_DURATION_MS, MeetingTimerAction,
+    MeetingTimerState, TimerStatus, TimerTone, format_countdown, now_epoch_ms,
+};
 pub use mic_processing::{ApmConfig, MicSettings, NoiseMode};
 pub use mute::MuteCommand;
 pub use organizer::{MeetingCapability, Modality, RecorderOption, modality_allowed};

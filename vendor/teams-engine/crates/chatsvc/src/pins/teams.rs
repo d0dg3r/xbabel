@@ -49,6 +49,8 @@ pub struct ListedTeam {
     /// The group id, as Graph names the team.
     pub id: String,
     pub name: String,
+    /// The user is not in the team, only in shared channels of it. Graph does not list it then.
+    pub channel_only: bool,
     pub channels: Vec<ListedChannel>,
 }
 
@@ -66,27 +68,34 @@ pub struct TeamLayout {
     pub display_name: Option<String>,
     pub group_id: Option<String>,
     pub hidden: bool,
+    pub copy_blocked: bool,
     pub rights: TeamRights,
     pub channels: Vec<ChannelLayout>,
 }
 
 impl<T: CsaTransport> Pins<T> {
-    pub async fn team_layout(&self) -> Result<Vec<TeamLayout>> {
+    async fn teams_body(&self) -> Result<Value> {
         let answer = self
             .transport
             .send(Request::get(format!("{}?{TEAMS_QUERY}", self.base_url)))
             .await?;
         ensure_success(&answer)?;
-        parse_team_layout(&answer.body)
+        Ok(answer.body)
+    }
+
+    pub async fn team_layout(&self) -> Result<Vec<TeamLayout>> {
+        parse_team_layout(&self.teams_body().await?)
+    }
+
+    /// The teams, and of every chat in the same answer whether Teams forbids copying out of it, where it
+    /// tells that.
+    pub async fn teams_and_copy_blocks(&self) -> Result<(Vec<TeamLayout>, Vec<(String, bool)>)> {
+        let body = self.teams_body().await?;
+        Ok((parse_team_layout(&body)?, parse_copy_blocks(&body)))
     }
 
     pub async fn team_listing(&self) -> Result<Vec<ListedTeam>> {
-        let answer = self
-            .transport
-            .send(Request::get(format!("{}?{TEAMS_QUERY}", self.base_url)))
-            .await?;
-        ensure_success(&answer)?;
-        parse_team_listing(&answer.body)
+        parse_team_listing(&self.teams_body().await?)
     }
 }
 
@@ -111,12 +120,16 @@ fn listed_team(team: &Value) -> Option<ListedTeam> {
     let id = team
         .get("teamSiteInformation")
         .and_then(|site| text(site, "groupId"))?;
+    let channel_only = flag(team, "channelOnlyMember") == Some(true);
+    let general_id = text(team, "id");
     let channels = team
         .get("channels")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter(|channel| flag(channel, "isDeleted") != Some(true))
+        // Teams leaves the General channel of such a team out: the user cannot open it.
+        .filter(|channel| !channel_only || text(channel, "id") != general_id)
         .filter_map(|channel| {
             Some(ListedChannel {
                 id: text(channel, "id")?,
@@ -128,6 +141,7 @@ fn listed_team(team: &Value) -> Option<ListedTeam> {
     Some(ListedTeam {
         id,
         name: text(team, "displayName")?,
+        channel_only,
         channels,
     })
 }
@@ -149,6 +163,18 @@ pub fn parse_team_layout(body: &Value) -> Result<Vec<TeamLayout>> {
         .and_then(Value::as_array)
         .ok_or_else(|| Error::UnexpectedAnswer("teams missing".into()))?;
     Ok(teams.iter().filter_map(parse_team).collect())
+}
+
+fn parse_copy_blocks(body: &Value) -> Vec<(String, bool)> {
+    body["chats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|chat| {
+            let id = text(chat, "id")?;
+            Some((id, crate::copy_restriction::told_copy_block(chat)?))
+        })
+        .collect()
 }
 
 fn flag(value: &Value, key: &str) -> Option<bool> {
@@ -275,6 +301,7 @@ fn parse_team(team: &Value) -> Option<TeamLayout> {
             .and_then(Value::as_str)
             .map(str::to_owned),
         hidden: flag(team, "isFavorite") == Some(false),
+        copy_blocked: crate::copy_restriction::copy_blocked(team),
         rights: parse_team_rights(team),
         channels,
     })
@@ -314,6 +341,7 @@ mod tests {
             [ListedTeam {
                 id: "group-a".into(),
                 name: "Design".into(),
+                channel_only: false,
                 channels: vec![
                     ListedChannel {
                         id: "19:a@thread.tacv2".into(),
@@ -329,6 +357,26 @@ mod tests {
             }]
         );
         assert!(parse_team_listing(&json!({})).is_err());
+    }
+
+    #[test]
+    fn a_team_with_only_shared_channels_lists_them_without_general() {
+        let body = json!({"teams": [{
+            "id": "19:a@thread.tacv2",
+            "displayName": "Host",
+            "channelOnlyMember": true,
+            "teamSiteInformation": {"groupId": "group-a"},
+            "channels": [
+                {"id": "19:a@thread.tacv2", "displayName": "General", "channelType": 0},
+                {"id": "19:b@thread.tacv2", "displayName": "Partners", "channelType": 2, "isShared": true}
+            ]
+        }]});
+        let teams = parse_team_listing(&body).unwrap();
+        assert!(teams[0].channel_only);
+        let names: Vec<&str> = (teams[0].channels.iter())
+            .map(|channel| channel.name.as_str())
+            .collect();
+        assert_eq!(names, ["Partners"]);
     }
 
     #[test]
@@ -511,6 +559,20 @@ mod tests {
     #[test]
     fn a_channel_without_tabs_has_none() {
         assert!(parse_channel_tabs(&json!({"id": "19:a@thread.tacv2"})).is_empty());
+    }
+
+    #[test]
+    fn the_chats_of_the_answer_tell_whether_copying_is_forbidden() {
+        let body = json!({"chats": [
+            {"id": "19:a", "meetingInformation": {"isCopyRestrictionEnforced": true}},
+            {"id": "19:b", "meetingInformation": {"isCopyRestrictionEnforced": false}},
+            {"id": "19:unknown"},
+        ]});
+        assert_eq!(
+            parse_copy_blocks(&body),
+            [("19:a".to_owned(), true), ("19:b".to_owned(), false)]
+        );
+        assert!(parse_copy_blocks(&json!({"teams": []})).is_empty());
     }
 
     #[test]

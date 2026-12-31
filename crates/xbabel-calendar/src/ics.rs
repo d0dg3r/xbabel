@@ -1,10 +1,12 @@
 //! RFC 5545 iCalendar parsing, `RRULE` expansion, and VEVENT serialization.
 
 use crate::SourceEventRecord;
-use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use xbabel_core::{AccountId, CalendarSourceKind, RsvpStatus};
 
+mod exceptions;
 mod invitation;
+mod recurrence;
 mod zone;
 pub use invitation::{
     invitation_has_ended, parse_invitation, parse_stored_invitation, strip_itip_method,
@@ -28,7 +30,7 @@ pub fn parse_ics_events(
 ) -> Vec<SourceEventRecord> {
     let unfolded = unfold_lines(raw_ics);
     let zones = zone::vtimezones(raw_ics);
-    let mut records = Vec::new();
+    let mut events: Vec<Vec<IcsProp>> = Vec::new();
     let mut in_vevent = false;
     let mut props: Vec<IcsProp> = Vec::new();
 
@@ -41,20 +43,7 @@ pub fn parse_ics_events(
         }
         if trimmed.eq_ignore_ascii_case("END:VEVENT") {
             if in_vevent {
-                expand_vevent(
-                    &props,
-                    &zones,
-                    account_id,
-                    source_calendar_id,
-                    source_kind,
-                    read_only,
-                    remote_href,
-                    etag,
-                    owner_address,
-                    window_start_secs,
-                    window_end_secs,
-                    &mut records,
-                );
+                events.push(std::mem::take(&mut props));
             }
             in_vevent = false;
             props.clear();
@@ -65,6 +54,26 @@ pub fn parse_ics_events(
         }
     }
 
+    // A replaced date can stand before its series, so the whole text is read first.
+    let replaced = exceptions::Replaced::in_events(&events, &zones);
+    let mut records = Vec::new();
+    for props in &events {
+        expand_vevent(
+            props,
+            &zones,
+            &replaced,
+            account_id,
+            source_calendar_id,
+            source_kind,
+            read_only,
+            remote_href,
+            etag,
+            owner_address,
+            window_start_secs,
+            window_end_secs,
+            &mut records,
+        );
+    }
     records
 }
 
@@ -347,6 +356,7 @@ fn parse_property_line(line: &str) -> Option<IcsProp> {
 fn expand_vevent(
     props: &[IcsProp],
     zones: &[zone::VTimezone],
+    replaced: &exceptions::Replaced,
     account_id: &AccountId,
     source_calendar_id: &str,
     source_kind: CalendarSourceKind,
@@ -358,6 +368,10 @@ fn expand_vevent(
     window_end_secs: i64,
     out: &mut Vec<SourceEventRecord>,
 ) {
+    let stands_for = exceptions::replaced_date(props, zones);
+    if stands_for.is_some() && exceptions::is_cancelled(props) {
+        return;
+    }
     let uid = find_prop(props, "UID").map(|(_, v)| v.trim().to_string());
     let title = find_prop(props, "SUMMARY")
         .map(|(_, v)| unescape_ics_text(v))
@@ -455,30 +469,42 @@ fn expand_vevent(
     };
 
     let rrule_val = find_prop(props, "RRULE").map(|(_, v)| v);
-    let occurrences = match rrule_val.and_then(parse_rrule) {
-        Some(rule) => expand_occurrences(
-            base_local,
-            &start_clock,
-            base_date,
-            &rule,
-            window_start_secs,
-            window_end_secs,
-        ),
-        None => {
+    let is_series =
+        stands_for.is_none() && (rrule_val.is_some() || find_prop(props, "RDATE").is_some());
+    let window = window_start_secs..=window_end_secs;
+    let mut occurrences = match rrule_val {
+        Some(raw) if is_series => {
+            let rule = recurrence::RRule::parse(raw, base_local);
+            rule.note_unread_parts();
+            rule.occurrences(base_local, &start_clock, window.clone())
+        }
+        _ => {
             let end_secs = base_start_secs + duration_secs;
             if end_secs >= window_start_secs && base_start_secs <= window_end_secs {
-                vec![(base_start_secs, base_date)]
+                vec![(base_local, base_start_secs)]
             } else {
                 Vec::new()
             }
         }
     };
+    if is_series {
+        exceptions::apply(
+            props,
+            zones,
+            replaced,
+            &start_clock,
+            base_local,
+            window,
+            &mut occurrences,
+        );
+    }
 
     let uid_base = uid
         .clone()
         .unwrap_or_else(|| format!("{source_calendar_id}:{base_start_secs}:{title}"));
 
-    for (idx, (occ_start_secs, occ_date)) in occurrences.into_iter().enumerate() {
+    for (idx, (at, occ_start_secs)) in occurrences.into_iter().enumerate() {
+        let occ_date = base_date.map(|_| at.date());
         let occ_end_secs = occ_start_secs + duration_secs;
         let (all_day_date, all_day_end_date) = if is_all_day {
             let span_days = match (base_date, end_date) {
@@ -496,14 +522,19 @@ fn expand_vevent(
             (None, None)
         };
 
-        let instance_uid = if rrule_val.is_some() {
-            Some(format!("{uid_base}#{occ_start_secs}"))
-        } else {
-            uid.clone()
+        // A moved date keeps the name it has in its series.
+        let instance_uid = match stands_for {
+            Some(date) => Some(format!("{uid_base}#{}", date.epoch_secs())),
+            None if is_series => Some(format!("{uid_base}#{occ_start_secs}")),
+            None => uid.clone(),
+        };
+        let place = match stands_for {
+            Some(date) => format!("r{}", date.epoch_secs()),
+            None => idx.to_string(),
         };
 
         out.push(SourceEventRecord {
-            source_id: format!("{source_calendar_id}:{uid_base}:{idx}:{occ_start_secs}"),
+            source_id: format!("{source_calendar_id}:{uid_base}:{place}:{occ_start_secs}"),
             source_calendar_id: source_calendar_id.to_string(),
             account_id: account_id.clone(),
             source_kind,
@@ -573,110 +604,6 @@ fn parse_fetched_datetime(
             zone::WallClock::of(params, raw, zones).instant(read_as_utc.naive_utc()),
         )),
         date => Some(date),
-    }
-}
-
-enum Freq {
-    Daily,
-    Weekly,
-    Monthly,
-}
-
-struct RRule {
-    freq: Freq,
-    interval: u32,
-    count: Option<usize>,
-    until_secs: Option<i64>,
-}
-
-fn parse_rrule(raw: &str) -> Option<RRule> {
-    let mut freq = None;
-    let mut interval = 1u32;
-    let mut count = None;
-    let mut until_secs = None;
-
-    for part in raw.trim().split(';') {
-        let Some((k, v)) = part.split_once('=') else {
-            continue;
-        };
-        match k.trim().to_ascii_uppercase().as_str() {
-            "FREQ" => {
-                freq = match v.trim().to_ascii_uppercase().as_str() {
-                    "DAILY" => Some(Freq::Daily),
-                    "WEEKLY" => Some(Freq::Weekly),
-                    "MONTHLY" => Some(Freq::Monthly),
-                    _ => None,
-                };
-            }
-            "INTERVAL" => {
-                interval = v.trim().parse::<u32>().ok().unwrap_or(1).max(1);
-            }
-            "COUNT" => {
-                count = v.trim().parse::<usize>().ok();
-            }
-            "UNTIL" => {
-                until_secs = match parse_ics_datetime(&[], v) {
-                    Some(IcsDateTime::DateTime(dt)) => Some(dt.timestamp()),
-                    Some(IcsDateTime::Date(d)) => d
-                        .and_hms_opt(23, 59, 59)
-                        .map(|ndt| Utc.from_utc_datetime(&ndt).timestamp()),
-                    None => None,
-                };
-            }
-            _ => {}
-        }
-    }
-
-    Some(RRule {
-        freq: freq?,
-        interval,
-        count,
-        until_secs,
-    })
-}
-
-fn expand_occurrences(
-    base_local: NaiveDateTime,
-    clock: &zone::WallClock<'_>,
-    base_date: Option<NaiveDate>,
-    rule: &RRule,
-    window_start_secs: i64,
-    window_end_secs: i64,
-) -> Vec<(i64, Option<NaiveDate>)> {
-    let mut result = Vec::new();
-
-    let max_iterations = rule.count.unwrap_or(400).min(400);
-    for step in 0..max_iterations {
-        let occ_ts = clock
-            .instant(occurrence_start(base_local, rule, step as u32))
-            .timestamp();
-
-        if let Some(until) = rule.until_secs
-            && occ_ts > until
-        {
-            break;
-        }
-        if occ_ts > window_end_secs {
-            break;
-        }
-        if occ_ts >= window_start_secs {
-            let occ_date = base_date.map(|d| match rule.freq {
-                Freq::Daily => d + Duration::days(i64::from(step as u32 * rule.interval)),
-                Freq::Weekly => d + Duration::weeks(i64::from(step as u32 * rule.interval)),
-                Freq::Monthly => d + Months::new(step as u32 * rule.interval),
-            });
-            result.push((occ_ts, occ_date));
-        }
-    }
-    result
-}
-
-/// The wall-clock start of occurrence `step` (0 is the first) of a series that starts at `base`.
-fn occurrence_start(base: NaiveDateTime, rule: &RRule, step: u32) -> NaiveDateTime {
-    match rule.freq {
-        Freq::Daily => base + Duration::days(i64::from(step * rule.interval)),
-        Freq::Weekly => base + Duration::weeks(i64::from(step * rule.interval)),
-        Freq::Monthly => base + Months::new(step * rule.interval),
     }
 }
 

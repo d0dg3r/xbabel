@@ -24,10 +24,25 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [16: Owner decisions on new surfaces](issues/16-owner-decisions.md) (`ready-for-human`)
 - [17: Line breaks survive sending to Teams](issues/17-line-breaks-in-sent-teams-messages.md) (`done`)
 - [18: A Conversation opens at the newest message](issues/18-conversation-opens-at-the-newest-message.md) (`done`)
-- [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`ready-for-agent`)
+- [19: Loaded older messages survive a reload](issues/19-loaded-older-messages-survive-a-reload.md) (`done`)
 - [20: The open row carries its Account](issues/20-the-open-row-carries-its-account.md) (`done`)
 - [21: Row state is kept by Account](issues/21-row-state-is-kept-by-account.md) (`done`)
-- [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`needs-triage`)
+- [22: The newest-message test holds under load](issues/22-scroll-test-under-load.md) (`done`)
+- [23: A calendar series shows every date](issues/23-calendar-series-show-every-date.md) (`done`)
+- [24: Libraries without known advisories](issues/24-libraries-without-known-advisories.md) (`done`)
+- [25: Brave keeps the Teams Session](issues/25-brave-keeps-the-teams-session.md) (`done`)
+- [26: Retry never sends a message twice](issues/26-retry-never-sends-twice.md) (`done`)
+- [27: Mic and camera the organizer turned off](issues/27-mic-and-camera-the-organizer-turned-off.md) (`done`)
+- [28: Who is external, a guest, or not verified](issues/28-who-is-external-or-a-guest.md) (`done`)
+- [29: Alone in a meeting](issues/29-alone-in-a-meeting.md) (`done`)
+- [30: No reminder for a deleted event](issues/30-no-reminder-for-a-deleted-event.md) (`done`)
+- [31: Owner decisions from wave 3](issues/31-owner-decisions-from-wave-3.md) (`done`)
+- [32: Remind me about a message](issues/32-remind-me-about-a-message.md) (`ready-for-agent`)
+- [33: Accept or block a chat from somebody new](issues/33-accept-or-block-a-new-chat.md) (`done`)
+- [34: Blocked and possibly harmful messages are marked](issues/34-blocked-and-harmful-messages-are-marked.md) (`done`)
+- [35: Join with the sound of the room](issues/35-join-with-the-sound-of-the-room.md) (`done`)
+- [36: A spec for screen readers](issues/36-spec-for-screen-readers.md) (`done`)
+- [37: Cancelled and moved dates of a series](issues/37-cancelled-and-moved-dates-of-a-series.md) (`done`)
 
 ## Problem Statement
 
@@ -164,6 +179,10 @@ HANDOFF counts 69 ports. It lists 68 commits; with the lockfile commit `72974cdc
 | `1fbdb64f` | No profile cache shared by several **Account**s |
 | `07ec605a` | No directory profile card |
 | `fb23d402` | Empty commit after `bf9f97f2` |
+
+## Later waves
+
+Tickets 23 to 37 come from the verdicts of [wave 3](../teams-engine-upstream-wave-3/spec.md). The verdict of every other commit of that wave stands in the [ledger](../../../vendor/teams-engine/UPSTREAM_LEDGER.md) under «Areas».
 
 ## Further Notes
 

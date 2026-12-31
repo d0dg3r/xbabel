@@ -394,6 +394,19 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         readable_body(&split.text, message_type)
     };
     let own_text = words_beside_a_quote(message, message_type, &body);
+    let from_self = message_from_self(message, my_user_id);
+    let mark = super::policy_mark::policy_mark(message, from_self);
+    parts.extend(mark.map(MessagePart::Policy));
+    if mark.is_some_and(|mark| mark.blocked) && !from_self {
+        parts.retain(|part| matches!(part, MessagePart::Policy(_)));
+        return Some(ChatLine {
+            parts,
+            edit_locked: true,
+            deleted,
+            sent_epoch_secs,
+            ..ChatLine::plain(id, "").with_sender(sender_id, sender_name)
+        });
+    }
     Some(ChatLine {
         id,
         body,
@@ -404,7 +417,7 @@ pub(crate) fn chat_line_from_message(message: &Value, my_user_id: &str) -> Optio
         own_text,
         delete_locked: false,
         deleted,
-        from_self: message_from_self(message, my_user_id),
+        from_self,
         sender_id,
         sender_name,
         sent_epoch_secs,
@@ -515,6 +528,9 @@ pub(super) fn card_parts(message: &Value) -> Vec<MessagePart> {
     cards
         .iter()
         .filter_map(|card| {
+            if let Some(voice) = crate::voice_message::voice_part(card) {
+                return Some(voice);
+            }
             let card_id = card
                 .get("cardClientId")
                 .and_then(Value::as_str)

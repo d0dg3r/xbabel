@@ -619,6 +619,17 @@ pub struct CallHealth {
     pub jitter_ms: u32,
     pub cpu_limited: bool,
     pub limitation: CallHealthLimitation,
+    /// The picture this computer sends. `None` while it sends no video.
+    pub own_video: Option<OwnVideoHealth>,
+}
+
+/// Size, frame rate and bit rate of the video this computer sends in the **Call**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnVideoHealth {
+    pub width: u32,
+    pub height: u32,
+    pub frames_per_second: u32,
+    pub kilobits_per_second: u32,
 }
 
 /// Framework-free camera device descriptor.
@@ -686,6 +697,26 @@ pub enum CallCommand {
     SetMicSettings(MicSettings),
     SelectInput(DeviceChoice),
     SelectOutput(DeviceChoice),
+    /// How loud the others are, in percent; 0 mutes the speaker. Every **Call** starts at 100.
+    SetSpeakerVolume(u8),
+    /// `true`: the room has its own microphone and speaker. This computer stays muted and plays
+    /// nothing until `false`; then it plays again and stays muted.
+    SetRoomSound(bool),
+    /// How wide everybody in the **Call** is drawn, so each picture comes in that size.
+    SetTileWidths(Vec<ParticipantTile>),
+    /// Start the **MeetingTimer** for everybody in the meeting, for this many milliseconds.
+    StartMeetingTimer(u64),
+    CancelMeetingTimer,
+    /// Put the **Call** on **Hold** aside, so this **Account** can have a second one.
+    KeepHeldCall,
+    /// The **Call** kept aside is the only one again.
+    TakeBackHeldCall,
+    /// Take the person of the **Call** kept aside into the live one.
+    MergeHeldCall {
+        held: Participant,
+        /// The other person of a live 1:1 **Call**. The three get a group chat.
+        live: Option<Participant>,
+    },
     RefreshDevices,
     SetCamera(bool),
     ListCameras,
@@ -786,6 +817,8 @@ pub enum CallEvent {
     ShareSources(Vec<ShareSource>),
     LocalShare(Option<String>),
     ScreenShare(Option<String>),
+    /// The whiteboard or file somebody presents (`None`: nobody does any more).
+    PresentedContent(Option<PresentedContent>),
     VideoReady(Vec<(VideoKey, VideoPicture)>),
     VideoStopped(VideoKey),
     Renegotiating {
@@ -799,10 +832,41 @@ pub enum CallEvent {
     LobbyWait(bool),
     /// Engine **Hold** state of the live Teams Org 1:1 **Call**.
     Hold(CallHoldState),
+    /// The **MeetingTimer** of the live **Call** (`None`: there is none any more).
+    MeetingTimer(Option<MeetingTimer>),
+    /// This **Account** may start and cancel the **MeetingTimer** (`true`) or not (`false`).
+    MayRunMeetingTimer(bool),
+    /// What the organizer of the live meeting turned off for this **Account** now.
+    TurnedOffForMe(TurnedOffForMe),
+    /// Somebody else is in the live meeting (`true`), or this **Account** is alone in it (`false`).
+    /// Never said about a 1:1 or a group **Call**.
+    OthersInMeeting(bool),
+    /// Where these people of the **Call** or its **Lobby** come from, by **Participant** id. It adds
+    /// to what was said before; about everybody else the **Provider** knows nothing.
+    ParticipantOrigins(Vec<(String, ParticipantOrigin)>),
+    /// The **Provider** did `KeepHeldCall` or `TakeBackHeldCall`: what follows is about the
+    /// other **Call**.
+    HeldCallMoved,
+    /// The **Call** kept aside with `CallCommand::KeepHeldCall` ended.
+    HeldCallEnded,
+    /// The person of the **Call** kept aside is in the live one now, with this group chat if
+    /// Teams needed a new one.
+    HeldCallMerged {
+        conversation_id: Option<String>,
+    },
+    /// Teams did not merge the two **Call**s. Both go on.
+    MergeFailed,
     /// The live Teams Org meeting requires **RecordingConsent** (`true`) or no longer does (`false`).
     RecordingConsentRequired(bool),
     /// The Teams cloud recording of the live **Call** is running (`true`) or stopped (`false`).
     RecordingRunning(bool),
+    /// Someone started the cloud recording or transcription, or it already ran when we joined.
+    /// `by` is the id of that **Participant**, if the **Provider** knows it.
+    CaptureStarted {
+        recording: bool,
+        transcription: bool,
+        by: Option<String>,
+    },
     /// Latest audio sample of the live Teams Org **Call**.
     AudioSample(CallAudioSample),
     Notice(String),
@@ -837,6 +901,67 @@ pub enum CallReaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallTile {
     pub participant: Participant,
+}
+
+/// Where a **Participant** comes from, seen from this **Account**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParticipantOrigin {
+    OwnOrganization,
+    /// Has an **Account** of another organization, or a private one.
+    External,
+    /// Has a guest account in the own organization.
+    Guest,
+    /// Joined without an **Account**: the name is whatever the person typed.
+    Unverified,
+}
+
+/// The devices of this **Account** the organizer of a meeting turned off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TurnedOffForMe {
+    pub microphone: bool,
+    pub camera: bool,
+}
+
+/// The countdown everybody in a meeting sees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeetingTimer {
+    /// `false` while somebody paused it.
+    pub running: bool,
+    pub total_ms: u64,
+    /// Time left at `as_of_ms`; negative once it ran over.
+    pub left_ms: i64,
+    /// Unix time in milliseconds.
+    pub as_of_ms: i64,
+}
+
+impl MeetingTimer {
+    /// Time left at `now_ms`. A paused timer stands still.
+    pub fn left_at(&self, now_ms: i64) -> i64 {
+        let passed = if self.running {
+            now_ms.saturating_sub(self.as_of_ms).max(0)
+        } else {
+            0
+        };
+        self.left_ms.saturating_sub(passed)
+    }
+}
+
+/// How wide the picture of one **Participant** is drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParticipantTile {
+    pub participant_id: String,
+    /// In device pixels.
+    pub width: u32,
+}
+
+/// A whiteboard or file somebody presents in the live **Call**. It is no video stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PresentedContent {
+    /// Id of the **Participant** who presents it, if the **Provider** knows it.
+    pub presenter: Option<String>,
+    /// Name of the file; the **Hub** has its own word for a whiteboard.
+    pub title: String,
+    pub whiteboard: bool,
 }
 
 /// Shared screen shown on the Hub **Call** surface (no raw frames).
@@ -936,6 +1061,7 @@ pub struct ConversationSummary {
 pub enum LatestContent {
     Picture,
     File,
+    Voice,
     Deleted,
 }
 
@@ -947,6 +1073,8 @@ impl LatestContent {
             Some(Self::Picture)
         } else if any(|part| matches!(part, MessagePart::File { .. })) {
             Some(Self::File)
+        } else if any(|part| matches!(part, MessagePart::Voice { .. })) {
+            Some(Self::Voice)
         } else {
             None
         }
@@ -958,6 +1086,7 @@ impl LatestContent {
         match self {
             Self::Picture => "\u{FDD2}picture",
             Self::File => "\u{FDD2}file",
+            Self::Voice => "\u{FDD2}voice",
             Self::Deleted => "\u{FDD2}deleted",
         }
     }
@@ -968,13 +1097,14 @@ impl LatestContent {
             None => latest_line,
             Some(Self::Picture) => "Image",
             Some(Self::File) => "File",
+            Some(Self::Voice) => "Voice message",
             Some(Self::Deleted) => "Deleted message",
         }
     }
 
     /// The kind a latest line stands for; `None` for the words of a message.
     pub fn of_latest_line(line: &str) -> Option<Self> {
-        [Self::Picture, Self::File, Self::Deleted]
+        [Self::Picture, Self::File, Self::Voice, Self::Deleted]
             .into_iter()
             .find(|kind| kind.latest_line() == line)
     }
@@ -1041,6 +1171,15 @@ pub enum MessagePart {
         source: String,
         language: Option<String>,
     },
+    /// The recording of a voice message. `seconds` is what the sender's app wrote, 0 when it
+    /// wrote nothing.
+    Voice {
+        url: String,
+        seconds: u32,
+    },
+    /// A rule blocked the message or warns about it. When it is blocked for the reader, the
+    /// **Provider** gives nothing else of the message.
+    Policy(crate::PolicyMark),
 }
 
 /// Message text plus the **CodeBlock**s lifted out of it, in order.

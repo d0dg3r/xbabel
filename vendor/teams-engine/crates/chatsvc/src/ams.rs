@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -19,6 +21,29 @@ const DOWNLOAD_BODY: &str = concat!(
 );
 const FULL_SIZE_VIEW: &str = "/views/imgpsh_fullsize";
 
+/// An image goes up in one request, so a slow uplink needs time beyond the evaluate timeout.
+const SLOW_UPLINK_BYTES_PER_SECOND: u64 = 128 * 1024;
+
+pub(crate) fn upload_allowance(bytes: &[u8]) -> Duration {
+    Duration::from_secs(bytes.len() as u64 / SLOW_UPLINK_BYTES_PER_SECOND)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UploadKind {
+    pub object: &'static str,
+    pub content: &'static str,
+}
+
+pub(crate) const IMAGE_UPLOAD: UploadKind = UploadKind {
+    object: "pish/image",
+    content: "imgpsh",
+};
+
+pub(crate) const VOICE_UPLOAD: UploadKind = UploadKind {
+    object: "sharing/audio",
+    content: "audio",
+};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AmsImage {
     pub object_id: String,
@@ -35,10 +60,10 @@ fn full_size_url_on(base: &str, object_id: &str) -> String {
 
 #[cfg(test)]
 fn uploaded_image(body: &Value) -> Result<AmsImage> {
-    uploaded_image_on(AMS_BASE, body)
+    uploaded_on(AMS_BASE, IMAGE_UPLOAD, body)
 }
 
-fn uploaded_object_id(body: &Value) -> Result<String> {
+pub(crate) fn uploaded_object_id(body: &Value) -> Result<String> {
     let object_id = body
         .get("id")
         .and_then(Value::as_str)
@@ -52,12 +77,14 @@ fn uploaded_object_id(body: &Value) -> Result<String> {
     Ok(object_id.to_owned())
 }
 
-fn uploaded_image_on(base: &str, body: &Value) -> Result<AmsImage> {
+fn uploaded_on(base: &str, kind: UploadKind, body: &Value) -> Result<AmsImage> {
     let object_id = uploaded_object_id(body)?;
-    Ok(AmsImage {
-        url: full_size_url_on(base, &object_id),
-        object_id,
-    })
+    let url = if kind == VOICE_UPLOAD {
+        format!("{base}v1/objects/{object_id}/views/audio")
+    } else {
+        full_size_url_on(base, &object_id)
+    };
+    Ok(AmsImage { url, object_id })
 }
 
 pub struct Ams {
@@ -78,6 +105,28 @@ impl Ams {
         bytes: &[u8],
         filename: &str,
     ) -> Result<AmsImage> {
+        self.upload(IMAGE_UPLOAD, conversation_id, bytes, filename)
+            .await
+    }
+
+    /// The recording of a voice message, for the members of `conversation_id`.
+    pub async fn upload_voice(
+        &self,
+        conversation_id: &str,
+        bytes: &[u8],
+        filename: &str,
+    ) -> Result<AmsImage> {
+        self.upload(VOICE_UPLOAD, conversation_id, bytes, filename)
+            .await
+    }
+
+    async fn upload(
+        &self,
+        kind: UploadKind,
+        conversation_id: &str,
+        bytes: &[u8],
+        filename: &str,
+    ) -> Result<AmsImage> {
         let endpoints = crate::endpoints::resolve(&self.session).await;
         let base = endpoints.ams_base();
         if self.session.is_native()
@@ -88,19 +137,21 @@ impl Ams {
                     &base,
                     &authz_urls,
                     json!({
-                        "type": "pish/image",
+                        "type": kind.object,
                         "permissions": { conversation_id: ["read"] },
                         "sharingMode": "Inline",
                         "filename": filename,
                     }),
-                    "imgpsh",
+                    kind.content,
                     bytes,
                 )
                 .await?;
-            return uploaded_image_on(&base, &json!({ "id": object_id }));
+            return uploaded_on(&base, kind, &json!({ "id": object_id }));
         }
         let arguments = json!({
             "base": base,
+            "object": kind.object,
+            "content": kind.content,
             "conversationId": conversation_id,
             "filename": filename,
             "base64": STANDARD.encode(bytes),
@@ -118,7 +169,7 @@ impl Ams {
             .await?;
         let answer = skype_fetch_answer(answer);
         ensure_success(&answer)?;
-        uploaded_image_on(&base, &answer.body)
+        uploaded_on(&base, kind, &answer.body)
     }
 
     /// Reads an AMS image view such as `.../v1/objects/{id}/views/imgo` with the Skype token.
@@ -295,6 +346,18 @@ impl Ams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_is_heard_through_its_audio_view() {
+        let body = json!({"id": "0-weu-d4-abc123"});
+        let voice = uploaded_on(AMS_BASE, VOICE_UPLOAD, &body).unwrap();
+        assert!(
+            voice
+                .url
+                .ends_with("/v1/objects/0-weu-d4-abc123/views/audio")
+        );
+        assert!(crate::is_ams_object_url(&voice.url), "{}", voice.url);
+    }
 
     #[test]
     fn an_uploaded_object_becomes_its_full_size_view() {

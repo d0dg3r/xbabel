@@ -14,10 +14,12 @@ pub mod channel_notifications;
 pub mod channel_visibility;
 pub mod chat_listing;
 pub mod chat_notifications;
+pub mod chat_requests;
 pub mod chat_settings;
 pub mod compose_copilot;
 pub mod conversations;
 pub mod copilot;
+mod copy_restriction;
 pub mod drafts;
 pub mod emotions;
 pub mod endpoints;
@@ -55,6 +57,7 @@ pub mod team_admin;
 pub mod teams_cdn;
 pub mod tenants;
 pub mod thread_activity;
+pub mod transcript_settings;
 pub mod transcripts;
 pub mod translate;
 pub mod user_profiles;
@@ -85,12 +88,14 @@ pub use channel_notifications::{ChannelNotificationLevel, ChannelNotifications, 
 pub use channel_visibility::{ChannelKind, ChannelMembership, ChannelTarget, ChannelVisibility};
 pub use chat_listing::{ChatListing, ConversationPage, MessagePage, aggregator_chat};
 pub use chat_notifications::{ChatNotificationMode, ChatNotificationWrite, DesktopNotifications};
+pub use chat_requests::{ChatRequests, is_chat_request};
 pub use chat_settings::{
     ActivityAlert, ChatAccountSettings, ChatSettingChange, ChatSettingsClient,
     ChatSettingsDocument, EnterKeyBehavior, MeetingChatNotifications, MessageDensity,
     NotificationAccountSettings, NotificationPreset, UpArrowBehavior,
 };
 pub use conversations::{ConversationState, Conversations};
+pub use copy_restriction::copy_blocked;
 pub use drafts::{ScheduledDraft, ScheduledDrafts};
 pub use emotions::{EmotionReaction, MessageEmotions, parse_message_emotions, user_id_from_mri};
 pub use error::{Error, Result};
@@ -112,7 +117,8 @@ pub use language_settings::{
 };
 pub use links::{
     LinkImage, LinkInfo, MessageLinks, ams_full_size_url, card_image_proxy_url,
-    hosted_content_image_url, is_ams_image_url, is_link_image_url, org_emoji_arrival_url,
+    hosted_content_image_url, is_ams_image_url, is_ams_object_url, is_link_image_url,
+    org_emoji_arrival_url,
 };
 pub use mask::mask_conversation_id;
 pub use members::{
@@ -132,7 +138,7 @@ pub use presence::{
 };
 pub use reactions::{
     CustomEmoji, custom_emoji, emotion_glyph, emotion_key, emotion_keys, insert_skin_tone,
-    is_diverse_emoji, reaction_glyph_for_key, reaction_key, reaction_keys,
+    is_diverse_emoji, reaction_glyph_for_key, reaction_key, reaction_keys, reaction_keys_to_send,
 };
 pub use read_horizon::ReadHorizon;
 pub use realtime::{
@@ -160,6 +166,9 @@ pub use team_admin::{
 };
 pub use tenants::{Tenant, home_is_ambiguous, list_tenants, settle_home};
 pub use thread_activity::{ThreadActivity, ThreadActivityKind};
+pub use transcript_settings::{
+    TranscriptMeetingSettings, TranscriptSettingsClient, parse_transcript_meeting_settings,
+};
 pub use transcripts::{MeetingTranscript, TranscriptError, TranscriptTurn, Transcripts};
 pub use translate::{
     Language, MAX_TRANSLATE_BATCH, MessageLanguage, TranslateRequest, Translation,
