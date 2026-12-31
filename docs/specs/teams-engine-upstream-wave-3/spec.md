@@ -26,7 +26,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [12: Meeting timer](issues/12-meeting-timer.md) (`done`), after 04
 - [13: Merge two calls into one](issues/13-merge-calls.md) (`done`), after 03, 04
 - [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`wontfix`)
-- [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`ready-for-agent`)
+- [15: A verdict for everything else, then the cursor moves](issues/15-verdicts-and-cursor.md) (`done`)
 - [16: Owner live check](issues/16-owner-live-check.md) (`ready-for-human`)
 - [17: Personal 1:1 Calls through the engine](issues/17-personal-calls-in-rust.md) (`done`), after 07
 - [18: Late fixes from upstream](issues/18-late-fixes.md) (`done`), after 17
