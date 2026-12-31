@@ -240,7 +240,11 @@ impl HubController {
     }
 
     /// Epoch seconds of the latest message on a **Conversation** or **Channel**, if the **Provider** has it.
-    pub(super) fn conversation_activity_on(&self, account_id: &AccountId, id: &str) -> Option<i64> {
+    pub(in super::super) fn conversation_activity_on(
+        &self,
+        account_id: &AccountId,
+        id: &str,
+    ) -> Option<i64> {
         self.chat_providers
             .iter()
             .find(|provider| provider.account_id() == account_id)
@@ -759,6 +763,8 @@ impl HubController {
                     badge: true,
                     sound: self.hub_notification_sound() && allowed && !muted,
                     desktop: allowed,
+                    account_id: Some(chat.account_id.clone()),
+                    conversation_id: Some(chat.id.clone()),
                 });
             }
             let written = self.store.upsert_conversation(&chat);
@@ -817,6 +823,8 @@ impl HubController {
                     badge: true,
                     sound: self.hub_notification_sound() && allowed && !muted,
                     desktop: allowed,
+                    account_id: Some(chat.account_id.clone()),
+                    conversation_id: Some(chat.id.clone()),
                 });
             }
             let written = self.store.upsert_conversation(&chat);

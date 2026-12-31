@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE. Not production. Throw away after a variant wins.
+  Question: what should Today, the focused stream, and an optional rail look like,
+  so the day loop works without starting in the messenger shell?
+  Three structural variants, switchable via ?variant= A|B|C.
+  Open: xdg-open spikes/today-loop/index.html
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>xbabel · Today loop · PROTOTYPE</title>
+<style>
+  :root {
+    --shell: #0A0C0F;
+    --workspace: #111419;
+    --panel: #14181F;
+    --elevated: #191E27;
+    --hover: #1E2430;
+    --active: #242B38;
+    --input: #0E1116;
+    --line: rgba(255,255,255,.055);
+    --line2: rgba(255,255,255,.09);
+    --text: #F3F5F8;
+    --muted: #9BA3B0;
+    --faint: #636B78;
+    --gold: #D4A84B;
+    --gold-h: #E0B65B;
+    --on-gold: #0A0C0F;
+    --gold-tint: rgba(212,168,75,.13);
+    --busy: #E05D5D;
+    --ok: #3FB97C;
+    --work: #78B7E6;
+    --personal: #D98AA8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--shell); color: var(--text);
+    font: 13px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  #app { height: 100vh; display: flex; flex-direction: column; min-width: 0; padding-bottom: 132px; }
+  .top { min-height: 42px; flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .brand img { width: 18px; height: 18px; }
+  .seg { display: flex; background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 4px 10px; }
+  .seg button.on { background: var(--gold-tint); color: var(--gold); font-weight: 650; }
+  .grow { flex: 1; }
+  .ghost, .today-btn, .go-btn { border: 1px solid var(--line2); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 4px 10px; }
+  .today-btn.on { border-color: rgba(212,168,75,.4); color: var(--gold); background: var(--gold-tint); }
+  .kbd { color: var(--faint); font-size: 11px; margin-left: 6px; }
+  .shell { flex: 1; min-height: 0; display: flex; }
+  .rail { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
+  .rail button { width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); position: relative; }
+  .rail button.on { background: var(--gold-tint); color: var(--gold); }
+  .rail .dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+  .work { flex: 1; min-width: 0; margin: 0 8px 8px 0; background: var(--workspace); border: 1px solid var(--line);
+    border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .work.inset-left { margin-left: 8px; }
+  .banner { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+    background: #2A1518; border-bottom: 1px solid rgba(224,93,93,.35); }
+  .banner.live { background: #14241C; border-bottom-color: rgba(63,185,124,.35); }
+  .act { border: 0; border-radius: 8px; padding: 5px 10px; background: var(--gold); color: var(--on-gold); font-weight: 700; }
+  .act.ghost { background: transparent; color: var(--text); border: 1px solid var(--line2); font-weight: 500; }
+  .act.danger { background: #7F1D1D; color: #fff; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  .pad { padding: 16px 18px 24px; }
+  .measure { max-width: 920px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 20px; font-weight: 650; }
+  .sub { color: var(--muted); margin: 2px 0 14px; }
+  .kicker { font-size: 11px; letter-spacing: .08em; color: var(--faint); font-weight: 700; margin: 16px 0 8px; }
+  .slot, .card { background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; padding: 12px 14px; }
+  .slot h2, .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .row { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent;
+    color: inherit; padding: 9px 10px; border-radius: 8px; align-items: flex-start; }
+  .row > span:not(.bar):not(.ctx) { min-width: 0; flex: 1; }
+  .row .ctx { flex: none; margin-top: 2px; }
+  .row:hover { background: var(--hover); }
+  .row .t { font-weight: 650; }
+  .mark { font-size: 10px; letter-spacing: .04em; color: var(--gold); border: 1px solid rgba(212,168,75,.3);
+    border-radius: 99px; padding: 1px 6px; }
+  .acct { font-size: 11px; color: var(--muted); }
+  .ctx { font-size: 10px; padding: 1px 6px; border-radius: 99px; }
+  .ctx.work { color: var(--work); background: rgba(120,183,230,.12); }
+  .ctx.personal { color: var(--personal); background: rgba(217,138,168,.12); }
+  .bar { width: 3px; border-radius: 3px; flex: none; align-self: stretch; }
+  .empty { color: var(--muted); padding: 12px 4px; }
+  .draft { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .news a { color: var(--muted); }
+  .split { flex: 1; min-height: 0; display: flex; }
+  .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .col.side { width: 320px; flex: none; border-left: 1px solid var(--line); background: var(--panel); }
+  .col.main { flex: 1; }
+  .col.companion { width: 300px; flex: none; border-right: 1px solid var(--line); background: var(--panel); }
+  .film { display: flex; gap: 8px; overflow: auto; padding-bottom: 4px; }
+  .chip { flex: 0 0 180px; text-align: left; border: 1px solid var(--line2); background: var(--panel);
+    border-radius: 10px; padding: 8px 10px; }
+  .chip.past { opacity: .55; }
+  .stream { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .stream-h { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .split, .browse, .shell, .work { min-width: 0; }
+  .msgs { flex: 1; overflow: auto; padding: 14px; }
+  .msg { margin: 0 0 12px; }
+  .msg.own { border-left: 2px solid var(--gold); padding-left: 8px; }
+  .composer { flex: none; border-top: 1px solid var(--line); padding: 10px 14px; background: var(--elevated); }
+  .composer textarea { width: 100%; min-height: 64px; resize: none; background: var(--input); border: 1px solid var(--line2);
+    border-radius: 8px; padding: 8px; }
+  .insp { width: 280px; flex: none; border-left: 1px solid var(--line); background: var(--panel); padding: 12px; overflow: auto; }
+  .browse { flex: 1; min-height: 0; display: flex; }
+  .list { width: 280px; flex: none; border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
+  .menu { position: absolute; top: 40px; right: 12px; background: var(--elevated); border: 1px solid var(--line2);
+    border-radius: 10px; padding: 6px; z-index: 8; min-width: 180px; }
+  .menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 6px; }
+  .menu button:hover { background: var(--hover); }
+  .palette { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 15; display: grid; place-items: start center; padding-top: 12vh; }
+  .palette .box { width: min(560px, calc(100% - 32px)); background: var(--elevated); border: 1px solid var(--line2); border-radius: 12px; padding: 10px; }
+  .palette input { width: 100%; background: var(--input); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .editor { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 14; display: grid; place-items: center; }
+  .editor .box { width: 420px; background: var(--elevated); border: 1px solid var(--line2); border-radius: 12px; padding: 16px; }
+  #chrome { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 20;
+    width: min(780px, calc(100% - 24px)); background: #020617; color: #fff;
+    border: 2px solid var(--gold); border-radius: 16px; padding: 6px 10px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+  #chrome .switch { display: flex; align-items: center; gap: 8px; }
+  #chrome .switch button { background: var(--gold); color: #020617; border: 0; border-radius: 8px; padding: 6px 10px; font-weight: 800; }
+  #label { flex: 1; font-weight: 700; }
+  #state { margin: 4px 0 0; font: 10px/1.3 ui-monospace, monospace; white-space: pre-wrap; color: #CBD5E1; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .scenarios button { background: transparent; color: #E2E8F0; border: 1px solid #334155; border-radius: 8px; padding: 3px 8px; }
+  .proto-tag { font-size: 10px; letter-spacing: .12em; color: var(--gold); font-weight: 800; }
+  .hint { color: var(--faint); font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="chrome">
+  <div class="proto-tag">PROTOTYPE · NOT THE APP</div>
+  <div class="switch">
+    <button type="button" id="prev" aria-label="Previous variant">←</button>
+    <div id="label"></div>
+    <button type="button" id="next" aria-label="Next variant">→</button>
+  </div>
+  <pre id="state"></pre>
+  <div class="scenarios">
+    <button type="button" data-scene="ring">Call rings</button>
+    <button type="button" data-scene="hangup">Hang up</button>
+    <button type="button" data-scene="stage">MeetingStage live</button>
+    <button type="button" data-scene="leave">Leave stage</button>
+    <button type="button" data-scene="clearday">Empty day</button>
+    <button type="button" data-scene="restore">Restore day</button>
+    <button type="button" data-scene="noreply">No reply rows</button>
+    <button type="button" data-scene="replies">Reply rows back</button>
+    <button type="button" data-scene="notice">Desktop chat notice</button>
+  </div>
+</div>
+<script>
+const VARIANTS = [
+  ["A", "Blatt", "No rail. One Today sheet. Stream replaces the sheet."],
+  ["B", "Leiste", "Quiet rail. Reply list first. Stream replaces Today."],
+  ["C", "Begleiter", "No rail. Today stays as a companion beside the stream."],
+];
+const NOW = 13 * 60 + 47;
+const JOBS = [
+  ["today", "Today"], ["calendar", "Calendar"], ["chats", "Chats"], ["groups", "Groups"],
+  ["channels", "Channels"], ["people", "People"], ["calls", "Calls"], ["drafts", "Drafts"], ["settings", "Settings"],
+];
+const EVENTS = [
+  { id: "focus", title: "Focus", allDay: true, start: 0, end: 24 * 60, context: "work", color: "#D4A84B", join: false },
+  { id: "standup", title: "Stand-up", allDay: false, start: 9 * 60, end: 9 * 60 + 30, context: "work", color: "#3FB97C", join: true },
+  { id: "lunch", title: "Lunch with Ben", allDay: false, start: 12 * 60, end: 13 * 60, context: "work", color: "#78B7E6", join: false },
+  { id: "retro", title: "Retro", allDay: false, start: 15 * 60, end: 16 * 60, context: "work", color: "#D4A84B", join: true },
+  { id: "dinner", title: "Dinner", allDay: false, start: 19 * 60, end: 20 * 60, context: "personal", color: "#D98AA8", join: false },
+];
+const ROWS = [
+  { id: "anna", title: "Anna Example", kind: "direct", account: "Example Corp", provider: "Teams Org", context: "work", unread: 2, mention: false, replyToMe: false, at: 13 * 60 + 40, line: "Are you still on for Retro?" },
+  { id: "dana", title: "Dana", kind: "direct", account: "Personal", provider: "Teams Personal", context: "personal", unread: 1, mention: false, replyToMe: false, at: 12 * 60 + 10, line: "Dinner at 19:00?" },
+  { id: "eng", title: "engineering", kind: "channel", account: "Example Corp", provider: "Teams Org", context: "work", unread: 4, mention: true, replyToMe: false, at: 13 * 60 + 20, line: "@you can you check the deploy note?" },
+  { id: "lights", title: "Project Northern Lights", kind: "group", account: "Example Corp", provider: "Teams Org", context: "work", unread: 3, mention: false, replyToMe: true, at: 11 * 60 + 5, line: "Can you confirm the room?" },
+  { id: "ops", title: "Ops standup", kind: "group", account: "Example Corp", provider: "Teams Org", context: "work", unread: 8, mention: false, replyToMe: false, at: 13 * 60 + 44, line: "Build is green." },
+  { id: "retrochat", title: "Retro", kind: "meetingchat", account: "Example Corp", provider: "Teams Org", context: "work", unread: 2, mention: false, replyToMe: false, at: 10 * 60, line: "Notes later." },
+  { id: "ben", title: "Ben Sample", kind: "direct", account: "Example Corp", provider: "Teams Org", context: "work", unread: 0, mention: false, replyToMe: false, at: 9 * 60, line: "See you at lunch." },
+];
+const NEWS = [
+  { title: "Release notes 0.9", context: "work" },
+  { title: "Weekend trail map", context: "personal" },
+];
+const LINKS = [
+  { title: "Intranet", context: "work" },
+  { title: "Club site", context: "personal" },
+];
+const DRAFT = { id: "d1", rowId: "anna", context: "work", text: "Thanks — I'll join Retro from here." };
+
+const state = {
+  variant: "A",
+  context: "all",
+  surface: "today",
+  browse: "chats",
+  openId: null,
+  streamFrom: null,
+  selectedEvent: null,
+  inspector: false,
+  call: null,
+  stage: null,
+  muted: false,
+  palette: false,
+  go: false,
+  editor: false,
+  composer: "",
+  read: {},
+  hideEvents: false,
+  hideReplies: false,
+};
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function hm(mins) {
+  return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+}
+function inContext(item) {
+  return state.context === "all" || item.context === state.context;
+}
+function kindLabel(kind) {
+  return { direct: "Direct", group: "Group", meetingchat: "MeetingChat", channel: "Channel" }[kind] || kind;
+}
+function events() {
+  if (state.hideEvents) return [];
+  return EVENTS.filter(inContext).slice().sort((a, b) => {
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    if (a.start !== b.start) return a.start - b.start;
+    return a.title.localeCompare(b.title);
+  });
+}
+function slotEvent() {
+  const timed = events().filter((e) => !e.allDay && e.join && e.end > NOW);
+  timed.sort((a, b) => (a.start <= NOW && b.start > NOW ? -1 : b.start <= NOW && a.start > NOW ? 1 : a.start - b.start));
+  return timed[0] || null;
+}
+function needsReply(row) {
+  if (state.read[row.id]) return false;
+  if (state.hideReplies) return false;
+  if (!inContext(row)) return false;
+  if (row.kind === "direct") return row.unread > 0;
+  return row.unread > 0 && (row.mention || row.replyToMe);
+}
+function replyRows() {
+  return ROWS.filter(needsReply).sort((a, b) => b.at - a.at);
+}
+function browseRows(kind) {
+  return ROWS.filter((row) => {
+    if (!inContext(row)) return false;
+    if (kind === "chats") return row.kind === "direct";
+    if (kind === "groups") return row.kind === "group" || row.kind === "meetingchat";
+    if (kind === "channels") return row.kind === "channel";
+    return false;
+  });
+}
+function rowById(id) { return ROWS.find((r) => r.id === id) || null; }
+function eventById(id) { return EVENTS.find((e) => e.id === id) || null; }
+function when(ev) { return ev.allDay ? "all day" : hm(ev.start) + "–" + hm(ev.end); }
+function ctxName(c) { return c === "work" ? "Work" : "Personal"; }
+
+function openToday() {
+  state.surface = "today";
+  state.openId = null;
+  state.streamFrom = null;
+  state.inspector = false;
+  state.selectedEvent = null;
+  state.go = false;
+  state.palette = false;
+}
+function openRow(id, from) {
+  state.read[id] = true;
+  state.openId = id;
+  state.streamFrom = from;
+  state.surface = "stream";
+  state.inspector = false;
+  state.selectedEvent = null;
+  state.go = false;
+  state.palette = false;
+  const row = rowById(id);
+  state.composer = (DRAFT.rowId === id && inContext(DRAFT)) ? DRAFT.text : "";
+  if (row && !state.composer) state.composer = "";
+}
+function openBrowse(kind) {
+  state.surface = "browse";
+  state.browse = kind;
+  state.openId = null;
+  state.streamFrom = null;
+  state.inspector = false;
+  state.go = false;
+  state.palette = false;
+}
+function goBack() {
+  if (state.palette) { state.palette = false; return; }
+  if (state.editor) { state.editor = false; return; }
+  if (state.inspector) { state.inspector = false; return; }
+  if (state.selectedEvent && state.surface === "today") { state.selectedEvent = null; return; }
+  if (state.surface === "stream" && state.streamFrom === "browse") {
+    state.surface = "browse";
+    state.openId = null;
+    state.streamFrom = null;
+    return;
+  }
+  if (state.surface === "stream") { openToday(); return; }
+  if (state.surface === "browse") { openToday(); }
+}
+
+function slotHtml() {
+  if (state.stage && !state.call) {
+    return `<section class="slot"><div class="meta">MeetingStage · live · stays visible outside the Context filter</div>
+      <h2>${esc(state.stage)}</h2>
+      <div class="meta">Leave stays on this slot.</div>
+      <div style="margin-top:8px"><button class="act danger" data-act="leave">Leave</button></div></section>`;
+  }
+  const ev = slotEvent();
+  if (!ev) return `<section class="slot empty">Nothing to join</section>`;
+  const live = ev.start <= NOW && ev.end > NOW;
+  return `<section class="slot"><div class="meta">${live ? "Live join" : "Next join"} · ${esc(when(ev))} · ${esc(ctxName(ev.context))}</div>
+    <h2>${esc(ev.title)}</h2>
+    <div class="meta">Teams Org · Example Corp</div>
+    <div style="margin-top:8px"><button class="act" data-act="join">Join now</button></div></section>`;
+}
+function agendaHtml() {
+  const list = events();
+  if (!list.length) return `<div class="empty">The day is free</div>`;
+  return list.map((ev) => `<button class="row" data-event="${ev.id}">
+    <span class="bar" style="background:${ev.color}"></span>
+    <span><div class="t">${esc(ev.title)}</div><div class="meta">${esc(when(ev))} · ${esc(ctxName(ev.context))}${ev.end <= NOW && !ev.allDay ? " · past" : ""}</div></span>
+  </button>`).join("");
+}
+function replyHtml() {
+  const list = replyRows();
+  if (!list.length) return `<div class="empty">Nothing needs a reply</div>`;
+  return list.map((row) => `<button class="row" data-open="${row.id}" data-from="today">
+    <span><div class="t">${esc(row.title)} <span class="mark">${esc(kindLabel(row.kind))}</span>
+      ${row.mention ? '<span class="mark">mention</span>' : ""}${row.replyToMe ? '<span class="mark">reply</span>' : ""}</div>
+      <div class="meta">${esc(row.line)}</div>
+      <div class="acct">${esc(row.account)} · ${esc(row.provider)} · ${hm(row.at)}</div></span>
+    <span class="ctx ${row.context}">${esc(ctxName(row.context))}</span>
+  </button>`).join("");
+}
+function belowHtml() {
+  const draft = inContext(DRAFT) && !state.hideReplies
+    ? `<div class="card draft"><div><div class="t">DraftProposal</div><div class="meta">${esc(DRAFT.text)}</div></div>
+        <button class="act ghost" data-act="open-draft">Open</button></div>`
+    : `<div class="empty">No DraftProposal</div>`;
+  const news = NEWS.filter(inContext);
+  const links = LINKS.filter(inContext);
+  return `<div class="kicker">Drafts</div>${draft}
+    <div class="kicker">News</div>${news.length ? news.map((n) => `<div class="row"><span class="t">${esc(n.title)}</span></div>`).join("") : `<div class="empty">No NewsItems</div>`}
+    <div class="kicker">Quick Links</div>${links.length ? links.map((n) => `<div class="row"><span class="t">${esc(n.title)}</span></div>`).join("") : `<div class="empty">No Quick Links</div>`}`;
+}
+function eventInspectorHtml() {
+  const ev = eventById(state.selectedEvent);
+  if (!ev) return "";
+  return `<div class="pad"><button class="act ghost" data-act="clear-event">Back to agenda</button>
+    <h2 style="margin-top:12px">${esc(ev.title)}</h2>
+    <div class="meta">${esc(when(ev))} · ${esc(ctxName(ev.context))}</div>
+    <p class="hint">Inspector stays on Today. Join does not change section.</p>
+    ${ev.join && (ev.allDay || ev.end > NOW) ? `<button class="act" data-act="join">Join</button>` : ""}</div>`;
+}
+function streamHtml() {
+  const row = rowById(state.openId);
+  if (!row) return `<div class="empty pad">No Conversation or Channel open</div>`;
+  const ident = `Antworten als ${row.account} · ${row.provider}`;
+  return `<div class="stream">
+    <div class="stream-h">
+      <button class="act ghost" data-act="back">${state.streamFrom === "browse" ? "Back to list" : "Today"}</button>
+      <div><div class="t">${esc(row.title)} <span class="mark">${esc(kindLabel(row.kind))}</span></div>
+        <div class="acct">${esc(row.account)} · ${esc(row.provider)} · <span class="ctx ${row.context}">${esc(ctxName(row.context))}</span></div></div>
+      <span class="grow"></span>
+      <button class="ghost" data-act="toggle-insp">Inspector Ctrl+.</button>
+    </div>
+    <div class="msgs">
+      <div class="msg"><div class="meta">${esc(row.title)}</div>${esc(row.line)}</div>
+      <div class="msg own"><div class="meta">You</div>Opened from ${state.streamFrom === "browse" ? "the browse list" : "Today"}.</div>
+    </div>
+    <div class="composer">
+      <div class="meta">${esc(ident)}</div>
+      <textarea id="composer" placeholder="Message">${esc(state.composer)}</textarea>
+      <div style="margin-top:8px;display:flex;justify-content:flex-end"><button class="act" data-act="send">Send</button></div>
+    </div>
+  </div>`;
+}
+function streamInspectorHtml() {
+  const row = rowById(state.openId);
+  if (!row) return "";
+  return `<aside class="insp"><div class="kicker">Inspector</div><div class="t">${esc(row.title)}</div>
+    <div class="meta">${esc(kindLabel(row.kind))} · ${esc(row.account)}</div>
+    <p class="hint">Closed until asked. People stay off the Today first glance.</p></aside>`;
+}
+function bannerHtml() {
+  if (state.call === "ringing") {
+    return `<div class="banner"><strong>Incoming Call</strong><span class="meta">Dana · Teams Personal · banner over the open surface</span>
+      <span class="grow"></span>
+      <button class="act" data-act="answer">Answer</button>
+      <button class="act danger" data-act="reject">Reject</button></div>`;
+  }
+  if (state.call === "connected") {
+    return `<div class="banner live"><strong>Call connected</strong><span class="meta">Dana · Teams Personal</span>
+      <span class="grow"></span>
+      <button class="act ghost" data-act="mute">${state.muted ? "Unmute" : "Mute"}</button>
+      <button class="act danger" data-act="hangup">Hang up</button></div>`;
+  }
+  return "";
+}
+function topbar(opts) {
+  const todayOn = state.surface === "today" ? " on" : "";
+  return `<header class="top">
+    <div class="brand"><img src="../../assets/icons/xbabel-mark.svg" alt="" /> xbabel</div>
+    <div class="seg">
+      <button data-ctx="all" class="${state.context === "all" ? "on" : ""}">All</button>
+      <button data-ctx="work" class="${state.context === "work" ? "on" : ""}">Work</button>
+      <button data-ctx="personal" class="${state.context === "personal" ? "on" : ""}">Personal</button>
+    </div>
+    <button class="today-btn${todayOn}" data-act="today">Today <span class="kbd">1</span></button>
+    <span class="grow"></span>
+    <button class="ghost" data-act="palette">Search / commands <span class="kbd">Ctrl+K</span></button>
+    ${opts.go ? `<button class="go-btn" data-act="go">Go</button>` : ""}
+    <button class="act ghost" data-act="editor">+ Event</button>
+  </header>
+  ${state.go ? `<div class="menu">${JOBS.filter((j) => j[0] !== "today").map((j) =>
+    `<button data-job="${j[0]}">${esc(j[1])}</button>`).join("")}</div>` : ""}`;
+}
+function railHtml() {
+  return `<nav class="rail">${JOBS.map((j, i) => {
+    const on = (j[0] === "today" && state.surface === "today")
+      || (j[0] === state.browse && state.surface === "browse")
+      || (j[0] === "calendar" && state.surface === "calendar");
+    const badge = j[0] === "chats" && replyRows().some((r) => r.kind === "direct");
+    return `<button class="${on ? "on" : ""}" data-job="${j[0]}" title="${esc(j[1])} · ${i + 1}">${j[1][0]}${badge ? '<span class="dot"></span>' : ""}</button>`;
+  }).join("")}</nav>`;
+}
+function browseHtml() {
+  const kind = state.browse;
+  if (kind === "calendar") {
+    return `<div class="pad"><h1>Calendar</h1><p class="sub">Grid stays a browse surface. + Event uses this editor.</p>
+      <button class="act" data-act="editor">+ Event</button></div>`;
+  }
+  if (kind === "people") return `<div class="pad"><h1>People</h1><p class="empty">People stay off the Today first glance.</p></div>`;
+  if (kind === "calls") return `<div class="pad"><h1>Calls</h1><p class="empty">History, dial, SpeedDial. Incoming Call is a banner, not this section.</p></div>`;
+  if (kind === "drafts") return `<div class="pad"><h1>Drafts</h1><p class="sub">Accept stays human.</p>
+    <button class="row" data-act="open-draft"><span class="t">${esc(DRAFT.text)}</span></button></div>`;
+  if (kind === "settings") return `<div class="pad"><h1>Settings</h1><p class="empty">Out of the first delivery.</p></div>`;
+  const rows = browseRows(kind);
+  const title = { chats: "Chats", groups: "Groups", channels: "Channels" }[kind];
+  return `<div class="browse"><div class="list"><div class="pad"><h1>${title}</h1>
+    <p class="hint">Second step. A Group without a mention stays here, not on Today.</p>
+    ${rows.map((row) => `<button class="row" data-open="${row.id}" data-from="browse">
+      <span><div class="t">${esc(row.title)}</div><div class="meta">${esc(row.line)}</div>
+      <div class="acct">${esc(kindLabel(row.kind))} · ${esc(row.account)}</div></span></button>`).join("") || `<div class="empty">No rows</div>`}
+    </div></div>
+    <div class="col main"><div class="empty pad">Pick a row. Esc returns here first.</div></div></div>`;
+}
+
+function todayA() {
+  if (state.selectedEvent) return eventInspectorHtml();
+  return `<div class="scroll"><div class="pad measure">
+    <h1>Today</h1><p class="sub">Wednesday · one sheet · no rail</p>
+    ${slotHtml()}
+    <div class="kicker">Agenda</div>${agendaHtml()}
+    <div class="kicker">Needs a reply</div>${replyHtml()}
+    ${belowHtml()}
+  </div></div>`;
+}
+function todayB() {
+  if (state.selectedEvent) {
+    return `<div class="split"><div class="col main">${eventInspectorHtml()}</div>
+      <div class="col side"><div class="pad"><div class="kicker">Needs a reply</div>${replyHtml()}</div></div></div>`;
+  }
+  return `<div class="split">
+    <div class="col main scroll"><div class="pad">
+      <h1>Today</h1><p class="sub">Reply-needed list is the first work. The day sits beside it.</p>
+      <div class="kicker">Needs a reply</div>${replyHtml()}
+      ${belowHtml()}
+    </div></div>
+    <div class="col side scroll"><div class="pad">
+      ${slotHtml()}
+      <div class="kicker">Agenda</div>${agendaHtml()}
+    </div></div>
+  </div>`;
+}
+function todayC() {
+  if (state.selectedEvent) return eventInspectorHtml();
+  const evs = events();
+  return `<div class="scroll"><div class="pad">
+    <h1>Today</h1><p class="sub">Interrupt first, then the day as a film, then reply rows.</p>
+    ${slotHtml()}
+    <div class="kicker">Agenda</div>
+    <div class="film">${evs.length ? evs.map((ev) => `<button class="chip${ev.end <= NOW && !ev.allDay ? " past" : ""}" data-event="${ev.id}">
+      <div class="meta">${esc(when(ev))}</div><div class="t">${esc(ev.title)}</div></button>`).join("") : `<div class="empty">The day is free</div>`}</div>
+    <div class="kicker">Needs a reply</div>${replyHtml()}
+    ${belowHtml()}
+  </div></div>`;
+}
+function companionC() {
+  return `<aside class="col companion scroll"><div class="pad">
+    <div class="kicker">Still today</div>
+    ${slotHtml()}
+    <div class="kicker">Needs a reply</div>${replyHtml()}
+    <p class="hint">Companion is remaining Today work, not a browse list.</p>
+  </div></aside>`;
+}
+
+function workspace() {
+  if (state.surface === "calendar") return browseHtml();
+  if (state.surface === "browse") return browseHtml();
+  if (state.surface === "stream" && state.streamFrom === "browse") {
+    const kind = state.browse;
+    const rows = browseRows(kind);
+    const title = { chats: "Chats", groups: "Groups", channels: "Channels" }[kind] || kind;
+    return `<div class="browse"><div class="list"><div class="pad"><h1>${esc(title)}</h1>
+      <p class="hint">Opened from the browse list. Esc returns here first.</p>
+      ${rows.map((row) => `<button class="row" data-open="${row.id}" data-from="browse">
+        <span><div class="t">${esc(row.title)}</div><div class="meta">${esc(row.line)}</div></span></button>`).join("")}
+    </div></div><div class="col main">${streamHtml()}</div>${state.inspector ? streamInspectorHtml() : ""}</div>`;
+  }
+  if (state.surface === "stream") {
+    if (state.variant === "C" && state.streamFrom === "today") {
+      return `<div class="split">${companionC()}<div class="col main">${streamHtml()}</div>${state.inspector ? streamInspectorHtml() : ""}</div>`;
+    }
+    return `<div class="split"><div class="col main">${streamHtml()}</div>${state.inspector ? streamInspectorHtml() : ""}</div>`;
+  }
+  if (state.variant === "B") return todayB();
+  if (state.variant === "C") return todayC();
+  return todayA();
+}
+
+function overlays() {
+  let html = "";
+  if (state.palette) {
+    html += `<div class="palette" data-act="palette-bg"><div class="box">
+      <input id="palette-q" placeholder="Command Palette · Join next meeting · Today · browse jobs" />
+      <button class="row" data-act="join-next"><span class="t">Join next meeting</span><span class="meta">stays as ADR-0014</span></button>
+      <button class="row" data-act="today"><span class="t">Today</span></button>
+      ${JOBS.filter((j) => j[0] !== "today").map((j) => `<button class="row" data-job="${j[0]}"><span class="t">${esc(j[1])}</span></button>`).join("")}
+    </div></div>`;
+  }
+  if (state.editor) {
+    html += `<div class="editor"><div class="box"><h2>+ Event</h2>
+      <p class="meta">Same editor as Calendar. Today has no editor of its own.</p>
+      <p><button class="act" data-act="close-editor">Close</button></p></div></div>`;
+  }
+  return html;
+}
+
+function paint() {
+  const v = state.variant;
+  const useRail = v === "B";
+  const go = v !== "B";
+  document.getElementById("app").innerHTML = `${topbar({ go })}
+    <div class="shell">
+      ${useRail ? railHtml() : ""}
+      <div class="work${useRail ? "" : " inset-left"}">
+        ${bannerHtml()}
+        ${workspace()}
+      </div>
+    </div>${overlays()}`;
+  const meta = VARIANTS.find((x) => x[0] === v);
+  document.getElementById("label").textContent = `${meta[0]} (${meta[1]}) — ${meta[2]}`;
+  document.getElementById("state").textContent = [
+    `variant=${v} context=${state.context} surface=${state.surface} from=${state.streamFrom || "-"} open=${state.openId || "-"}`,
+    `replies=${replyRows().map((r) => r.id).join(",") || "none"} hiddenOps=${needsReply(rowById("ops")) ? "BUG" : "ops-off-today"}`,
+    `event=${state.selectedEvent || "-"} inspector=${state.inspector} call=${state.call || "-"} stage=${state.stage || "-"}`,
+  ].join("\n");
+  const box = document.getElementById("composer");
+  if (box) box.addEventListener("input", () => { state.composer = box.value; });
+}
+
+function setVariant(v) {
+  state.variant = VARIANTS.some((x) => x[0] === v) ? v : "A";
+  const url = new URL(location.href);
+  url.searchParams.set("variant", state.variant);
+  history.replaceState(null, "", url);
+  paint();
+}
+function cycle(dir) {
+  const i = VARIANTS.findIndex((x) => x[0] === state.variant);
+  setVariant(VARIANTS[(i + dir + VARIANTS.length) % VARIANTS.length][0]);
+}
+
+document.getElementById("prev").onclick = () => cycle(-1);
+document.getElementById("next").onclick = () => cycle(1);
+document.getElementById("app").addEventListener("click", (event) => {
+  const ctx = event.target.closest("[data-ctx]");
+  if (ctx) { state.context = ctx.dataset.ctx; state.selectedEvent = null; paint(); return; }
+  const job = event.target.closest("[data-job]");
+  if (job) {
+    const id = job.dataset.job;
+    if (id === "today") openToday();
+    else if (id === "calendar") { state.surface = "calendar"; state.browse = "calendar"; state.go = false; state.palette = false; }
+    else openBrowse(id);
+    paint();
+    return;
+  }
+  const open = event.target.closest("[data-open]");
+  if (open) { openRow(open.dataset.open, open.dataset.from); paint(); return; }
+  const ev = event.target.closest("[data-event]");
+  if (ev) { state.selectedEvent = ev.dataset.event; state.surface = "today"; paint(); return; }
+  const act = event.target.closest("[data-act]");
+  if (!act) { if (state.go) { state.go = false; paint(); } return; }
+  const a = act.dataset.act;
+  if (a === "today") openToday();
+  if (a === "back") goBack();
+  if (a === "go") state.go = !state.go;
+  if (a === "palette") state.palette = !state.palette;
+  if (a === "palette-bg" && event.target.dataset.act === "palette-bg") state.palette = false;
+  if (a === "editor") { state.editor = true; state.palette = false; }
+  if (a === "close-editor") state.editor = false;
+  if (a === "clear-event") state.selectedEvent = null;
+  if (a === "toggle-insp") state.inspector = !state.inspector;
+  if (a === "open-draft") openRow(DRAFT.rowId, state.surface === "browse" ? "browse" : "today");
+  if (a === "join" || a === "join-next") { state.stage = state.stage || "Retro"; state.palette = false; }
+  if (a === "leave") state.stage = null;
+  if (a === "answer") state.call = "connected";
+  if (a === "reject" || a === "hangup") { state.call = null; state.muted = false; }
+  if (a === "mute") state.muted = !state.muted;
+  if (a === "send") { state.composer = ""; }
+  paint();
+});
+document.getElementById("chrome").addEventListener("click", (event) => {
+  const b = event.target.closest("[data-scene]");
+  if (!b) return;
+  const s = b.dataset.scene;
+  if (s === "ring") state.call = "ringing";
+  if (s === "hangup") { state.call = null; state.muted = false; }
+  if (s === "stage") state.stage = state.stage || "Retro";
+  if (s === "leave") state.stage = null;
+  if (s === "clearday") { state.hideEvents = true; state.selectedEvent = null; }
+  if (s === "restore") state.hideEvents = false;
+  if (s === "noreply") state.hideReplies = true;
+  if (s === "replies") { state.hideReplies = false; state.read = {}; }
+  if (s === "notice") openRow("anna", "today");
+  paint();
+});
+document.addEventListener("keydown", (event) => {
+  const tag = document.activeElement?.tagName;
+  const typing = tag === "INPUT" || tag === "TEXTAREA";
+  if (!typing && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    event.preventDefault();
+    cycle(event.key === "ArrowLeft" ? -1 : 1);
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    state.palette = !state.palette;
+    paint();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === ".") {
+    event.preventDefault();
+    if (state.surface === "stream") { state.inspector = !state.inspector; paint(); }
+  }
+  if (!typing && event.key === "1") { openToday(); paint(); }
+  if (event.key === "Escape") { goBack(); paint(); }
+});
+setVariant(new URLSearchParams(location.search).get("variant") || "A");
+</script>
+</body>
+</html>

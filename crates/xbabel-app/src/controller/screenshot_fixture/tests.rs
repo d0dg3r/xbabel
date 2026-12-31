@@ -124,7 +124,7 @@ fn chat_open_writes_nothing_to_the_config_or_the_store() {
 }
 
 #[test]
-fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_the_launch_section() {
+fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_today() {
     let config = HubConfig {
         launch_section: xbabel_core::HubLaunchSection::Calls,
         ..HubConfig::default()
@@ -133,8 +133,9 @@ fn chat_open_without_a_teams_org_account_attaches_nothing_and_keeps_the_launch_s
     chat_open(&mut hub);
     assert_eq!(
         (hub.section(), hub.open_thread().is_none()),
-        (HubSection::Calls, true)
+        (HubSection::Today, true)
     );
+    assert_eq!(hub.hub_launch_section(), HubSection::Calls);
 }
 
 fn call_cockpit(hub: &mut HubController) {

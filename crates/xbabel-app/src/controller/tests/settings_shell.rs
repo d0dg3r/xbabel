@@ -846,3 +846,19 @@ fn empty_hub_boots_teams_org_connect_in_work() {
         "onboarding_context: ContextKind::Work"
     ));
 }
+
+#[test]
+fn settings_startup_page_paints_the_launch_section_control_from_main_rs() {
+    const MAIN: &str = include_str!("../../main.rs");
+    const CENTER: &str = include_str!("../../ui_calendar/center.rs");
+
+    assert!(calls(MAIN, ".child(self.render_center(cx))"));
+    assert!(calls(
+        CENTER,
+        "HubSection::Settings => self.render_settings(cx).into_any_element()"
+    ));
+    assert!(calls(STUDIO, "el.child(self.startup_page(identified, cx))"));
+    assert!(calls(PAGES, "pub(super) fn startup_page("));
+    assert!(calls(PAGES, "\"startup-section\""));
+    assert!(calls(PAGES, "this.hub.set_hub_launch_section(section)"));
+}

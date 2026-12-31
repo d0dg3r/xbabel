@@ -106,7 +106,9 @@ impl HubController {
     }
 
     pub(in crate::controller) fn account_on_open_icon(&self, id: &str) -> Option<AccountId> {
-        if self.section == HubSection::Channels {
+        if self.section == HubSection::Channels
+            || (self.stream.opened_from_today() && self.channel_for(id).is_some())
+        {
             return self
                 .channel_for(id)
                 .map(|channel| channel.account_id.clone());

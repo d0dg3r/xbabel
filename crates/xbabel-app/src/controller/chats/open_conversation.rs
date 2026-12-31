@@ -441,6 +441,12 @@ impl HubController {
     pub(in super::super) fn remember_open_row(&mut self) {
         self.remember_open_row_slot();
         self.publish_active_icon_open();
+        if matches!(
+            self.section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) {
+            self.stream.set_from_today(false);
+        }
     }
 
     pub fn close_thread(&mut self) {
@@ -460,10 +466,10 @@ impl HubController {
     pub fn handle_context_inspector_shortcut(&mut self, ctrl: bool, key: &str) -> bool {
         if ctrl
             && matches!(key, "." | "period")
-            && matches!(
+            && (matches!(
                 self.section,
                 HubSection::Chats | HubSection::Groups | HubSection::Channels
-            )
+            ) || self.today_companion_visible())
         {
             self.toggle_context_inspector();
             true

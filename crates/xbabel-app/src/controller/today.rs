@@ -86,6 +86,9 @@ pub struct TodayUnreadRow {
     pub latest_line: String,
     /// Direct **Participant** email under the title, when the summary carries one.
     pub direct_participant_email: Option<String>,
+    /// Direct / Group / **MeetingChat** / **Channel** mark on the reply-needed row.
+    pub kind: ConversationKind,
+    pub context: ContextKind,
 }
 
 /// One pending **Babelfish** **DraftProposal** line in the **Today** preview card (ADR-0025).
@@ -119,11 +122,7 @@ impl HubController {
     pub fn today_header(&self, now: DateTime<Local>) -> TodayHeaderSummary {
         let day = now.date_naive();
         let agenda_count = self.today_agenda(now).len();
-        let unread_total: u32 = self
-            .visible_conversations()
-            .into_iter()
-            .map(|chat| chat.unread_count)
-            .sum();
+        let unread_total = self.today_unread_column().total_unread;
         let weekday_index = day.weekday().num_days_from_monday() as usize;
         let month = self.calendar_month_name(day.month());
         let (date_label, agenda_summary, unread_summary, new_event_label) =
@@ -308,7 +307,8 @@ impl HubController {
         }
     }
 
-    /// The call banner. **Today** omits it so the slot is the only Call control set.
+    /// The call banner. **Today** first glance omits it so the slot is the only Call control set.
+    /// A focused stream opened from **Today** keeps the banner over that stream.
     /// **Calls** omits it during an active Call so the cockpit is the only Call control set.
     pub fn call_bar(&self) -> Option<&CallBanner> {
         let suppressed_on_calls = self.section == HubSection::Calls
@@ -318,11 +318,19 @@ impl HubController {
                     xbabel_core::CallState::Dialing | xbabel_core::CallState::Connected
                 )
             });
-        if self.section == HubSection::Today || suppressed_on_calls {
+        let today_first_glance =
+            self.section == HubSection::Today && !self.today_companion_visible();
+        if today_first_glance || suppressed_on_calls {
             None
         } else {
             self.call.call_banner.as_ref()
         }
+    }
+
+    /// Surface the incoming **Call** banner sits over. Hangup returns there.
+    pub fn call_banner_surface(&self) -> Option<HubSection> {
+        self.call.call_banner.as_ref()?;
+        Some(self.call_return_section.unwrap_or(self.section))
     }
 
     /// Tag/Woche/Monat/Agenda stay on the Calendar work surface.
@@ -350,10 +358,19 @@ impl HubController {
     pub fn today_unread_column(&self) -> TodayUnreadColumn {
         let visible = self.visible_conversations();
         let unread = self.stream.unread_conversations(visible);
-        let total_unread = unread.iter().map(|chat| chat.unread_count).sum();
-        let rows = unread
+        // Missing Provider mention or reply flags stay false: an unread Group or MeetingChat stays off Today.
+        let unread: Vec<_> = unread
             .into_iter()
-            .take(5)
+            .filter(|chat| match chat.kind {
+                ConversationKind::Group | ConversationKind::MeetingChat => self
+                    .today_provider_mention_or_reply
+                    .contains(&(chat.account_id.clone(), chat.id.clone())),
+                ConversationKind::Bot => false,
+                _ => true,
+            })
+            .collect();
+        let mut rows: Vec<TodayUnreadRow> = unread
+            .into_iter()
             .map(|chat| {
                 let provider = self.provider_of_account(&chat.account_id);
                 let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
@@ -370,18 +387,53 @@ impl HubController {
                     unread_count: chat.unread_count,
                     latest_line: self.latest_line_shown(&chat.latest_line).to_owned(),
                     direct_participant_email: Self::direct_participant_email_line(chat),
+                    kind: chat.kind,
+                    context: chat.context,
                 }
             })
             .collect();
+        for channel in self.visible_channels() {
+            if channel.unread_count == 0 {
+                continue;
+            }
+            if !self
+                .today_provider_mention_or_reply
+                .contains(&(channel.account_id.clone(), channel.id.clone()))
+            {
+                continue;
+            }
+            let provider = self.provider_of_account(&channel.account_id);
+            let provider_micro_icon = crate::surface::provider_micro_icon(&provider);
+            let title = channel.title.clone();
+            rows.push(TodayUnreadRow {
+                account_id: channel.account_id.clone(),
+                conversation_id: channel.id.clone(),
+                initials: crate::surface::monogram(&title),
+                title,
+                image: self.resolve_channel_image(channel),
+                provider_badge: provider_micro_icon.code,
+                provider_micro_icon,
+                account_badge: self.account_display_name(&channel.account_id),
+                unread_count: channel.unread_count,
+                latest_line: self.latest_line_shown(&channel.latest_line).to_owned(),
+                direct_participant_email: None,
+                kind: ConversationKind::Channel,
+                context: self.context_of_account(&channel.account_id),
+            });
+        }
+        rows.sort_by(|left, right| {
+            let left_at = self.conversation_activity_on(&left.account_id, &left.conversation_id);
+            let right_at = self.conversation_activity_on(&right.account_id, &right.conversation_id);
+            right_at
+                .cmp(&left_at)
+                .then_with(|| left.title.cmp(&right.title))
+        });
+        let total_unread = rows.iter().map(|row| row.unread_count).sum();
         TodayUnreadColumn {
             rows,
             total_unread,
             show_all_chats: false,
         }
-    }
-
-    pub fn open_today_all_chats(&mut self) {
-        self.set_section(HubSection::Chats);
     }
 
     /// Pending **Babelfish** **DraftProposal**s in the active **Context** for the **Today** card.
@@ -417,9 +469,45 @@ impl HubController {
         })
     }
 
-    /// Jump from the **Today** draft preview card directly to **Drafts**.
-    pub fn open_today_drafts(&mut self) {
-        self.set_section(HubSection::Drafts);
+    /// Open a **Today** **DraftProposal** line into the focused stream.
+    pub fn open_today_draft_line(&mut self, draft_id: &str) -> Result<(), StoreError> {
+        let draft = self
+            .list_drafts_for_active_context()?
+            .into_iter()
+            .find(|draft| draft.id == draft_id)
+            .ok_or_else(|| StoreError::new(format!("Draft not found: {draft_id}")))?;
+        match draft.kind {
+            xbabel_core::DraftProposalKind::ChatReply => {
+                let conversation_id = draft
+                    .conversation_id
+                    .as_deref()
+                    .ok_or_else(|| StoreError::new(self.drafts_conversation_missing()))?;
+                self.open_today_unread(&draft.account_id, conversation_id)
+                    .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
+                self.composer_prefill = Some(ComposerPrefill {
+                    conversation_id: draft.conversation_id.clone(),
+                    body: draft.body.clone(),
+                });
+                Ok(())
+            }
+            xbabel_core::DraftProposalKind::CalendarCreate
+            | xbabel_core::DraftProposalKind::CalendarUpdate => {
+                let start = draft.start_epoch_secs.unwrap_or(0);
+                let end = draft.end_epoch_secs.unwrap_or(start + 3_600);
+                self.event_editor_prefill = Some(EventEditorPrefill {
+                    event_id: draft.event_id.clone(),
+                    title: draft.title.clone().unwrap_or_default(),
+                    start_epoch_secs: start,
+                    end_epoch_secs: end,
+                    description: draft.description.clone(),
+                    location: draft.location.clone(),
+                    attendee_email: None,
+                });
+                self.composer_prefill = None;
+                self.set_section(HubSection::Calendar);
+                Ok(())
+            }
+        }
     }
 
     /// Persisted Quick Links for the **Today** panel, filtered by the active **Context**.
@@ -548,20 +636,87 @@ impl HubController {
         }
     }
 
+    /// Direct / Group / **MeetingChat** / **Channel** mark on a **Today** reply-needed row.
+    pub fn today_reply_needed_kind_mark(&self, kind: ConversationKind) -> &'static str {
+        match (self.interface_language, kind) {
+            (InterfaceLanguage::German, ConversationKind::Direct) => "Direkt",
+            (InterfaceLanguage::English, ConversationKind::Direct) => "Direct",
+            (InterfaceLanguage::German, ConversationKind::Group) => "Gruppe",
+            (InterfaceLanguage::English, ConversationKind::Group) => "Group",
+            (_, ConversationKind::Bot) => "Bot",
+            (InterfaceLanguage::German, ConversationKind::Channel) => "Kanal",
+            (InterfaceLanguage::English, ConversationKind::Channel) => "Channel",
+            (_, ConversationKind::MeetingChat) => self.meeting_chat_label(),
+        }
+    }
+
+    /// Test fixture: set the **Provider** mention or reply-to-the-user flag for one row.
+    #[cfg(test)]
+    pub fn fixture_today_provider_mention_or_reply(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) {
+        self.today_provider_mention_or_reply
+            .insert((account_id.clone(), conversation_id.to_owned()));
+    }
+
     pub fn open_today_unread(
         &mut self,
         account_id: &AccountId,
         conversation_id: &str,
     ) -> Result<(), ProviderError> {
-        let visible = self.visible_conversations();
-        let section = visible
+        let channel = self
+            .cached_channels
             .iter()
-            .find(|chat| chat.id == conversation_id && &chat.account_id == account_id)
-            .map(|chat| super::stream::Stream::icon_for(chat.kind))
-            .unwrap_or(HubSection::Chats);
-        self.open_account_conversation(account_id, conversation_id)?;
-        self.set_section(section);
+            .any(|channel| channel.id == conversation_id && &channel.account_id == account_id);
+        if channel {
+            self.open_account_channel(account_id, conversation_id)?;
+        } else {
+            self.open_account_conversation(account_id, conversation_id)?;
+        }
+        if let Some(owner) = self.open_row_owner(conversation_id) {
+            self.stream.set_icon(owner);
+        }
+        self.stream.set_from_today(true);
+        self.context_inspector_open = false;
         Ok(())
+    }
+
+    /// A desktop chat notice click opens the same focused stream as the **Today** row.
+    pub fn open_desktop_chat_notice(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.set_section(HubSection::Today);
+        self.open_today_unread(account_id, conversation_id)
+    }
+
+    /// A reminder notice click opens **Today** and that **UnifiedEvent**.
+    pub fn open_desktop_reminder_notice(&mut self, event_id: &str) {
+        self.set_section(HubSection::Today);
+        self.select_event(event_id);
+    }
+
+    /// A **Call** notice click leaves the open section. The ring stays a banner.
+    pub fn open_desktop_call_notice(&mut self) {}
+
+    /// A stream opened from **Today** does not keep a browse list beside it.
+    pub fn today_browse_list_beside_stream(&self) -> bool {
+        !self.today_companion_visible()
+    }
+
+    /// Companion stays beside a stream opened from **Today**.
+    pub fn today_companion_visible(&self) -> bool {
+        self.section == HubSection::Today
+            && self.open_thread.is_some()
+            && self.stream.opened_from_today()
+    }
+
+    /// Remaining reply-needed rows on the **Today** companion.
+    pub fn today_companion_reply_rows(&self) -> Vec<TodayUnreadRow> {
+        self.today_unread_column().rows
     }
 
     /// «Zur Agenda» returns Today to the agenda.
@@ -570,11 +725,36 @@ impl HubController {
     }
 
     /// Esc on Today. A closed palette clears the selection; an open one does not.
-    pub fn on_today_escape(&mut self, palette_open: bool) {
+    /// A stream opened from **Today** returns to **Today**.
+    /// A stream opened on a browse list returns to that list first.
+    /// Returns whether the **Hub** handled Esc, so the shell can leave the key for a child.
+    pub fn on_today_escape(&mut self, palette_open: bool) -> bool {
         if palette_open {
-            return;
+            return false;
         }
-        self.clear_today_selection();
+        if self.neuer_chat_card_open() {
+            return false;
+        }
+        if self.today_companion_visible() {
+            self.close_thread();
+            self.stream.set_from_today(false);
+            self.stream.set_icon(HubSection::Today);
+            self.clear_today_selection();
+            return true;
+        }
+        if matches!(
+            self.section,
+            HubSection::Chats | HubSection::Groups | HubSection::Channels
+        ) && self.open_thread.is_some()
+        {
+            self.close_thread();
+            return true;
+        }
+        if self.section == HubSection::Today {
+            self.clear_today_selection();
+            return true;
+        }
+        false
     }
 
     /// Join on the selected UnifiedEvent.

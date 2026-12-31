@@ -1,7 +1,7 @@
 use super::*;
 
 impl XbabelHubView {
-    fn render_today_slot(
+    pub(super) fn render_today_slot(
         &self,
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
@@ -779,10 +779,11 @@ impl XbabelHubView {
                 .into_any_element()
         } else {
             let now_badge_label = self.hub.today_now_badge();
-            v_flex()
-                .id("today-agenda")
-                .flex_1()
+            h_flex()
+                .id("today-agenda-film")
+                .w_full()
                 .gap_2()
+                .overflow_x_scroll()
                 .children(agenda.into_iter().enumerate().map(|(idx, row)| {
                     let event_id = row.event_id.clone();
                     let is_past = row.timing == controller::TodayEventTiming::Past;
@@ -792,10 +793,11 @@ impl XbabelHubView {
                     let bar = (!row.source_color_hex.is_empty()).then(|| {
                         surface::calendar_source_color(parse_hex_color(&row.source_color_hex))
                     });
-                    h_flex()
+                    v_flex()
                         .id(("today-agenda-row", idx))
-                        .items_center()
-                        .gap_3()
+                        .flex_none()
+                        .w(px(180.))
+                        .gap_2()
                         .p_3()
                         .rounded_md()
                         .bg(bg)
@@ -818,17 +820,14 @@ impl XbabelHubView {
                         .when_some(bar, |el, color| {
                             el.child(
                                 div()
-                                    .w(px(f32::from(today_surface.agenda_bar_width_px)))
-                                    .h(px(20.))
+                                    .w_full()
+                                    .h(px(f32::from(today_surface.agenda_bar_width_px)))
                                     .rounded_full()
-                                    .flex_none()
                                     .bg(surface_rgba(color)),
                             )
                         })
                         .child(
                             div()
-                                .min_w(px(96.))
-                                .flex_none()
                                 .font_family(today_surface.time_font_family)
                                 .child(inter_line(
                                     surface::TypeStep::Meta,
@@ -836,7 +835,7 @@ impl XbabelHubView {
                                     row.time_label,
                                 )),
                         )
-                        .child(div().flex_1().min_w_0().child(inter_line(
+                        .child(div().min_w_0().child(inter_line(
                             surface::TypeStep::Body,
                             self.step_size(surface::ShellStep::Body),
                             row.title,
@@ -846,7 +845,6 @@ impl XbabelHubView {
                                 h_flex()
                                     .items_center()
                                     .gap_2()
-                                    .flex_none()
                                     .when(is_now, |pills| {
                                         pills.child(
                                             div()
@@ -1053,12 +1051,25 @@ impl XbabelHubView {
         &mut self,
         paints: &mut TodayPaints,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> AnyElement {
+        if self.hub.today_companion_visible() {
+            return h_flex()
+                .id("today-focused-stream")
+                .flex_1()
+                .w_full()
+                .h_full()
+                .min_h_0()
+                .min_w_0()
+                .items_stretch()
+                .child(self.render_today_companion(paints, cx))
+                .child(self.render_chats(cx))
+                .into_any_element();
+        }
         let day_header = self.render_today_header(cx);
         let arrangement = surface::today_arrangement();
-        let mut main = v_flex().flex_1().min_h_0().gap_3();
-        for region in arrangement.main {
-            main = main.child(match region {
+        let mut first_glance = v_flex().w_full().gap_3();
+        for region in arrangement.first_glance {
+            first_glance = first_glance.child(match region {
                 surface::TodayRegion::Slot => self.render_today_slot(paints, cx).into_any_element(),
                 surface::TodayRegion::Agenda => {
                     self.render_today_agenda(paints, cx).into_any_element()
@@ -1068,17 +1079,6 @@ impl XbabelHubView {
                 }
             });
         }
-        let beside = match arrangement.beside {
-            surface::TodayRegion::Unread => self.render_today_unread(paints, cx).into_any_element(),
-            surface::TodayRegion::Slot => self.render_today_slot(paints, cx).into_any_element(),
-            surface::TodayRegion::Agenda => self.render_today_agenda(paints, cx).into_any_element(),
-        };
-        let beside_column = v_flex()
-            .gap_3()
-            .child(beside)
-            .children(self.render_today_drafts_preview(cx))
-            .child(self.render_today_quick_links(cx))
-            .child(self.render_today_news(cx));
         div()
             .id("today-scroll")
             .flex_1()
@@ -1100,15 +1100,12 @@ impl XbabelHubView {
                             ))
                             .gap(px(20.))
                             .child(day_header)
-                            .child(
-                                h_flex()
-                                    .w_full()
-                                    .items_start()
-                                    .gap(px(20.))
-                                    .child(main)
-                                    .child(beside_column),
-                            ),
+                            .child(first_glance)
+                            .children(self.render_today_drafts_preview(cx))
+                            .child(self.render_today_quick_links(cx))
+                            .child(self.render_today_news(cx)),
                     ),
             )
+            .into_any_element()
     }
 }

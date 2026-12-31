@@ -101,10 +101,12 @@ fn today_shows_at_most_one_filled_gold_button() {
 }
 
 #[test]
-fn today_keeps_the_slot_agenda_and_unread_column() {
+fn today_first_glance_is_interrupt_then_agenda_film_then_reply_needed() {
     let arrangement = today_arrangement();
-    assert_eq!(arrangement.main, [TodayRegion::Slot, TodayRegion::Agenda]);
-    assert_eq!(arrangement.beside, TodayRegion::Unread);
+    assert_eq!(
+        arrangement.first_glance,
+        [TodayRegion::Slot, TodayRegion::Agenda, TodayRegion::Unread]
+    );
 }
 
 #[test]

@@ -125,6 +125,42 @@ impl HubController {
             InterfaceLanguage::German => "Kontext wechseln",
             InterfaceLanguage::English => "Switch Context",
         };
+        let open_calendar = match self.interface_language {
+            InterfaceLanguage::German => "Kalender",
+            InterfaceLanguage::English => "Calendar",
+        };
+        let calendar_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Kalender",
+            InterfaceLanguage::English => "Navigation · Calendar",
+        };
+        let chats_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Chats",
+            InterfaceLanguage::English => "Navigation · Chats",
+        };
+        let groups_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Gruppen",
+            InterfaceLanguage::English => "Navigation · Groups",
+        };
+        let channels_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Kanäle",
+            InterfaceLanguage::English => "Navigation · Channels",
+        };
+        let personen_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Personen",
+            InterfaceLanguage::English => "Navigation · Personen",
+        };
+        let calls_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Calls",
+            InterfaceLanguage::English => "Navigation · Calls",
+        };
+        let drafts_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Entwürfe",
+            InterfaceLanguage::English => "Navigation · Drafts",
+        };
+        let settings_hint = match self.interface_language {
+            InterfaceLanguage::German => "Navigation · Einstellungen",
+            InterfaceLanguage::English => "Navigation · Settings",
+        };
 
         let catalog: [(
             &'static str,
@@ -132,7 +168,7 @@ impl HubController {
             &'static str,
             &'static str,
             QuickCommand,
-        ); 7] = [
+        ); 15] = [
             (
                 "cmd-new-event",
                 new_event,
@@ -160,6 +196,62 @@ impl HubController {
                 today_hint,
                 "heute today jump",
                 QuickCommand::JumpToday,
+            ),
+            (
+                "cmd-open-calendar",
+                open_calendar,
+                calendar_hint,
+                "kalender calendar",
+                QuickCommand::OpenSection(HubSection::Calendar),
+            ),
+            (
+                "cmd-open-chats",
+                self.rail_hover_name(HubSection::Chats),
+                chats_hint,
+                "chats",
+                QuickCommand::OpenSection(HubSection::Chats),
+            ),
+            (
+                "cmd-open-groups",
+                self.rail_hover_name(HubSection::Groups),
+                groups_hint,
+                "gruppen groups",
+                QuickCommand::OpenSection(HubSection::Groups),
+            ),
+            (
+                "cmd-open-channels",
+                self.rail_hover_name(HubSection::Channels),
+                channels_hint,
+                "kanaele kanäle channels",
+                QuickCommand::OpenSection(HubSection::Channels),
+            ),
+            (
+                "cmd-open-personen",
+                self.rail_hover_name(HubSection::Personen),
+                personen_hint,
+                "personen people",
+                QuickCommand::OpenSection(HubSection::Personen),
+            ),
+            (
+                "cmd-open-calls",
+                self.rail_hover_name(HubSection::Calls),
+                calls_hint,
+                "calls anrufe",
+                QuickCommand::OpenSection(HubSection::Calls),
+            ),
+            (
+                "cmd-open-drafts",
+                self.rail_hover_name(HubSection::Drafts),
+                drafts_hint,
+                "entwuerfe entwürfe drafts",
+                QuickCommand::OpenSection(HubSection::Drafts),
+            ),
+            (
+                "cmd-open-settings",
+                self.rail_hover_name(HubSection::Settings),
+                settings_hint,
+                "einstellungen settings",
+                QuickCommand::OpenSection(HubSection::Settings),
             ),
             (
                 "cmd-ctx-all",
@@ -444,6 +536,10 @@ impl HubController {
                 QuickCommand::JumpToday => {
                     self.set_section(HubSection::Today);
                     Ok(PaletteOutcome::JumpedToday)
+                }
+                QuickCommand::OpenSection(section) => {
+                    self.open_title_bar_overflow_job(*section);
+                    Ok(PaletteOutcome::OpenedSection(*section))
                 }
                 QuickCommand::SwitchContext(filter) => {
                     self.set_context_filter(*filter);
@@ -976,5 +1072,75 @@ mod tests {
         hub.set_interface_language(InterfaceLanguage::English)
             .expect("save language");
         assert_eq!(command_label(&hub, QuickCommand::NewEvent), "New event");
+    }
+
+    #[test]
+    fn german_palette_browse_hints_follow_interface_language() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("de");
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Chats)),
+            "Navigation · Chats"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Groups)),
+            "Navigation · Gruppen"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Channels)),
+            "Navigation · Kanäle"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Personen)),
+            "Navigation · Personen"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Calls)),
+            "Navigation · Calls"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Drafts)),
+            "Navigation · Entwürfe"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Settings)),
+            "Navigation · Einstellungen"
+        );
+    }
+
+    #[test]
+    fn english_palette_browse_hints_follow_interface_language() {
+        let store = SqliteHubStore::open_in_memory().expect("store");
+        let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+        hub.resolve_interface_language("en");
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Chats)),
+            "Navigation · Chats"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Groups)),
+            "Navigation · Groups"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Channels)),
+            "Navigation · Channels"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Personen)),
+            "Navigation · Personen"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Calls)),
+            "Navigation · Calls"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Drafts)),
+            "Navigation · Drafts"
+        );
+        assert_eq!(
+            command_hint(&hub, QuickCommand::OpenSection(HubSection::Settings)),
+            "Navigation · Settings"
+        );
     }
 }

@@ -15,7 +15,7 @@ The **Hub**'s one keyboard surface, opened with Ctrl+K from any section, for qui
 _Avoid_: globale Suche, omnibox, spotlight
 
 **Today**:
-The **Hub**'s landing section for the current local day, combining that day's **UnifiedEvent**s with the next joinable **UnifiedEvent** (or the active **Call** / **MeetingStage**), unread **Conversation**s, and **NewsItem**s from subscribed **NewsFeed**s. A short unread-mail line is planned.
+The **Hub**'s landing section, opened on a fresh start, for the current local day: that day's **UnifiedEvent**s, the next joinable **UnifiedEvent** or the live **Call** / **MeetingStage**, unread Direct **Conversation**s, and a Group, **MeetingChat**, or **Channel** only when its **Provider** reports a mention or a reply to the user. **NewsItem**s from subscribed **NewsFeed**s stay on **Today**; a short unread-mail line is planned.
 _Avoid_: Alltag, dashboard, home, overview
 
 **Provider**:

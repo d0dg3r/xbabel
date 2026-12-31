@@ -584,7 +584,7 @@ fn a_direct_names_chats() {
 }
 
 #[test]
-fn choosing_an_unread_row_opens_chats_on_that_conversation() {
+fn choosing_an_unread_row_keeps_today_on_that_conversation() {
     use xbabel_core::{ChatLine, ConversationKind, SessionHealth};
 
     let config = two_teams_config();
@@ -639,7 +639,7 @@ fn choosing_an_unread_row_opens_chats_on_that_conversation() {
         .expect("bea row");
     hub.open_today_unread(&bea.account_id, &bea.conversation_id)
         .expect("open bea");
-    assert_eq!(hub.section(), HubSection::Chats);
+    assert_eq!(hub.section(), HubSection::Today);
     assert_eq!(
         hub.open_thread()
             .map(|thread| thread.conversation_id.as_str()),

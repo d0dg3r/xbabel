@@ -34,6 +34,24 @@ pub struct TopbarSelfBadge {
     pub presence: PresenceStatus,
 }
 
+/// Visible **Today** target on the title bar. Shortcut `1` opens the same section.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleBarTodayTarget {
+    pub id: &'static str,
+    pub label: String,
+    pub shortcut_digit: char,
+}
+
+/// One browse job on the title-bar overflow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleBarOverflowJob {
+    pub id: &'static str,
+    pub label: String,
+    pub icon: RailIcon,
+    pub section: HubSection,
+    pub shortcut_digit: char,
+}
+
 /// Compact **Account** / source health counts for the left rail footer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -145,6 +163,72 @@ impl HubController {
         };
         self.set_section(target);
         true
+    }
+
+    /// The nine-icon rail is not painted. Browse jobs stay on the title bar and palette.
+    pub fn rail_painted(&self) -> bool {
+        false
+    }
+
+    /// Visible **Today** target on the title bar.
+    pub fn title_bar_today_target(&self) -> TitleBarTodayTarget {
+        TitleBarTodayTarget {
+            id: "titlebar-today",
+            label: self.rail_hover_name(HubSection::Today).to_string(),
+            shortcut_digit: '1',
+        }
+    }
+
+    /// The title-bar **Today** target opens **Today**.
+    pub fn open_title_bar_today(&mut self) {
+        self.set_section(HubSection::Today);
+    }
+
+    /// Title-bar overflow control label.
+    pub fn title_bar_overflow_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Gehe zu",
+            InterfaceLanguage::English => "Go",
+        }
+    }
+
+    /// Calendar through Settings, in shortcut order, for the title-bar overflow.
+    pub fn title_bar_overflow_jobs(&self) -> Vec<TitleBarOverflowJob> {
+        self.area_rail()
+            .into_iter()
+            .filter_map(|entry| {
+                let id = match entry.section {
+                    HubSection::Today => return None,
+                    HubSection::Calendar => "overflow-cal",
+                    HubSection::Chats => "overflow-chats",
+                    HubSection::Groups => "overflow-groups",
+                    HubSection::Channels => "overflow-channels",
+                    HubSection::Personen => "overflow-personen",
+                    HubSection::Calls => "overflow-calls",
+                    HubSection::Drafts => "overflow-drafts",
+                    HubSection::Settings => "overflow-settings",
+                };
+                Some(TitleBarOverflowJob {
+                    id,
+                    label: entry.hover_name,
+                    icon: entry.icon,
+                    section: entry.section,
+                    shortcut_digit: entry.shortcut_digit,
+                })
+            })
+            .collect()
+    }
+
+    /// A title-bar overflow job opens that browse section.
+    pub fn open_title_bar_overflow_job(&mut self, section: HubSection) {
+        if section == HubSection::Today {
+            return;
+        }
+        if section == HubSection::Personen {
+            self.open_personen();
+        } else {
+            self.set_section(section);
+        }
     }
 
     /// Own avatar initials and presence status for the right end of the topbar.

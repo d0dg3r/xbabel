@@ -300,11 +300,15 @@ pub struct DirectoryDropdownRow {
     pub call_actions: Option<DirectCallActions>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubAlert {
     pub badge: bool,
     pub sound: bool,
     pub desktop: bool,
+    /// **Account** of the **Conversation** a desktop chat notice click opens.
+    pub account_id: Option<AccountId>,
+    /// **Conversation** a desktop chat notice click opens.
+    pub conversation_id: Option<String>,
 }
 
 /// One **DirectoryPerson** hit plus an optional linked **Person** (never an AddressBook write).

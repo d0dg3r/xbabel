@@ -597,7 +597,7 @@ impl XbabelHubView {
 
         v_flex()
             .id("today-news")
-            .w(px(380.))
+            .w_full()
             .p_4()
             .rounded(px(9.))
             .bg(panel_bg)

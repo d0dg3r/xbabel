@@ -177,4 +177,30 @@ prep "$tmp/review" >/dev/null
 [[ "$(seeded_from ticket-foo-review-fix)" == ticket-foo-11b ]] \
   || fail "ticket/foo-review-fix seeded from $(seeded_from ticket-foo-review-fix), want ticket-foo-11b"
 
+# --- 12) Ticket in feat/<slug> gemergt: Cargo-Dir weg, Worktree bleibt --------
+# Aufräumen wartet nicht auf main und nicht auf das Entfernen des Worktrees.
+# Ein noch offenes Ticket behält sein Verzeichnis. --clean räumt ohne neuen Build.
+git -C "$repo" branch ticket/foo-07
+git -C "$repo" worktree add -q "$tmp/ticket7" ticket/foo-07
+git -C "$tmp/ticket7" -c user.name=t -c user.email=t@t commit -q --allow-empty -m merged7
+git -C "$repo" worktree add -q "$tmp/feat" feat/foo
+git -C "$tmp/feat" -c user.name=t -c user.email=t@t merge -q --no-edit ticket/foo-07
+mkdir -p "$tmp/feat/docs/specs/foo/issues"
+printf '%s\n' '# 07' '' '**Status:** done' >"$tmp/feat/docs/specs/foo/issues/07-merged.md"
+printf '%s\n' '# 08' '' '**Status:** ready-for-agent' >"$tmp/feat/docs/specs/foo/issues/08-open.md"
+git -C "$tmp/feat" add docs/specs/foo/issues
+git -C "$tmp/feat" -c user.name=t -c user.email=t@t commit -q -m 'ticket 07 done'
+git -C "$repo" branch ticket/foo-08
+git -C "$repo" worktree add -q "$tmp/ticket8" ticket/foo-08
+git -C "$tmp/ticket8" -c user.name=t -c user.email=t@t commit -q --allow-empty -m open8
+fake_target "$shared/ticket-foo-07" 2
+fake_target "$shared/ticket-foo-08" 2
+fake_target "$shared/feat-foo" 2
+(cd "$tmp/feat" && "$PREP" --clean 2>"$tmp/stderr") || fail "prep --clean failed"
+[[ ! -e "$shared/ticket-foo-07" ]] || fail "ticket-foo-07 stayed after merge into feat/foo"
+grep -q "removed .*ticket-foo-07" "$tmp/stderr" || fail "prep --clean did not report removing ticket-foo-07"
+[[ -d "$shared/ticket-foo-08" ]] || fail "open ticket-foo-08 was removed"
+[[ -d "$shared/feat-foo" ]] || fail "feat-foo was removed while the spec is still open"
+[[ -d "$tmp/ticket7" ]] || fail "merged ticket worktree was removed"
+
 echo "[test-worktree-prep] OK"
