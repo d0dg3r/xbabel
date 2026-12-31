@@ -6,7 +6,7 @@ use super::*;
 use crate::controller::{MessageAction, MessageActionKind};
 
 /// A small text button of the stream.
-fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Stateful<Div> {
+pub(super) fn stream_link(id: SharedString, label: impl Into<SharedString>) -> Stateful<Div> {
     div()
         .id(id)
         .px(px(6.))
@@ -45,7 +45,7 @@ fn action_link(
 }
 
 /// A bar with one line and one button.
-fn stream_bar(id: &'static str, text: String, button: Stateful<Div>) -> Stateful<Div> {
+pub(super) fn stream_bar(id: &'static str, text: String, button: Stateful<Div>) -> Stateful<Div> {
     h_flex()
         .id(id)
         .w_full()

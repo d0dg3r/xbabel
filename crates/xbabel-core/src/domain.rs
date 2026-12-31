@@ -968,6 +968,7 @@ pub struct ConversationSummary {
 pub enum LatestContent {
     Picture,
     File,
+    Voice,
     Deleted,
 }
 
@@ -979,6 +980,8 @@ impl LatestContent {
             Some(Self::Picture)
         } else if any(|part| matches!(part, MessagePart::File { .. })) {
             Some(Self::File)
+        } else if any(|part| matches!(part, MessagePart::Voice { .. })) {
+            Some(Self::Voice)
         } else {
             None
         }
@@ -990,6 +993,7 @@ impl LatestContent {
         match self {
             Self::Picture => "\u{FDD2}picture",
             Self::File => "\u{FDD2}file",
+            Self::Voice => "\u{FDD2}voice",
             Self::Deleted => "\u{FDD2}deleted",
         }
     }
@@ -1000,13 +1004,14 @@ impl LatestContent {
             None => latest_line,
             Some(Self::Picture) => "Image",
             Some(Self::File) => "File",
+            Some(Self::Voice) => "Voice message",
             Some(Self::Deleted) => "Deleted message",
         }
     }
 
     /// The kind a latest line stands for; `None` for the words of a message.
     pub fn of_latest_line(line: &str) -> Option<Self> {
-        [Self::Picture, Self::File, Self::Deleted]
+        [Self::Picture, Self::File, Self::Voice, Self::Deleted]
             .into_iter()
             .find(|kind| kind.latest_line() == line)
     }
@@ -1072,6 +1077,12 @@ pub enum MessagePart {
     CodeBlock {
         source: String,
         language: Option<String>,
+    },
+    /// The recording of a voice message. `seconds` is what the sender's app wrote, 0 when it
+    /// wrote nothing.
+    Voice {
+        url: String,
+        seconds: u32,
     },
 }
 

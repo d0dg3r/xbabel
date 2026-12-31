@@ -11,6 +11,7 @@ mod copy_jitsi;
 mod copy_status_error;
 mod copy_teams;
 mod copy_transcript;
+mod copy_voice;
 
 use super::*;
 

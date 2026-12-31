@@ -237,6 +237,8 @@ pub(crate) fn run_action(
             conversation_id,
             text,
         } => provider.send_text(&conversation_id, &text),
+        // No blocking method sends one: only a **Provider** with the action pair offers it.
+        A::SendVoice { .. } => Err(ProviderError::unsupported("send_voice")),
         A::SendReply {
             conversation_id,
             text,

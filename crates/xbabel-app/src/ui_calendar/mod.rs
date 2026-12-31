@@ -26,6 +26,8 @@ mod today;
 mod today_news;
 mod today_slot;
 pub(crate) mod transcript;
+mod voice_composer;
+mod voice_note;
 mod week;
 
 pub(crate) use avatar::{ObsidianAvatarProps, obsidian_avatar};

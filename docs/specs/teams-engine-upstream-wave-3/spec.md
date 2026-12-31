@@ -22,7 +22,7 @@ Take what applies, in slices that each end in a merged pull request, and give ev
 - [08: Chat: nothing is lost or shown wrong](issues/08-chat-correctness.md) (`done`)
 - [09: Windows and macOS sound, diagnostics, tests](issues/09-other-systems-and-diagnostics.md) (`ready-for-agent`), after 02
 - [10: Hub: call volume and the new notices](issues/10-hub-volume-and-notices.md) (`done`), after 06
-- [11: Voice messages](issues/11-voice-messages.md) (`ready-for-agent`), after 08
+- [11: Voice messages](issues/11-voice-messages.md) (`done`), after 08
 - [12: Meeting timer](issues/12-meeting-timer.md) (`ready-for-agent`), after 04
 - [13: Merge two calls into one](issues/13-merge-calls.md) (`ready-for-agent`), after 03, 04
 - [14: Breakout rooms and meeting options](issues/14-breakout-rooms.md) (`wontfix`)

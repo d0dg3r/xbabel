@@ -235,11 +235,13 @@ impl HubController {
     }
 
     /// Drain finished background media fetches from all connected chat providers.
-    pub fn take_loaded_chat_media(&self) -> Vec<(String, Result<Vec<u8>, String>)> {
+    /// A recording goes to its player and is not among them.
+    pub fn take_loaded_chat_media(&mut self) -> Vec<(String, Result<Vec<u8>, String>)> {
         let mut out = Vec::new();
         for provider in &self.chat_providers {
             out.extend(provider.take_fetched_media());
         }
+        out.retain(|(url, file)| !self.take_loaded_voice(url, file));
         out
     }
 

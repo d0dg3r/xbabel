@@ -25,6 +25,7 @@ pub(crate) fn latest_line_of(last_message: &Value) -> String {
     let mut parts = image_parts(content);
     parts.extend(gif_parts(content));
     parts.extend(file_parts(last_message));
+    parts.extend(card_parts(last_message));
     LatestContent::of_parts(&parts)
         .map(|kind| kind.latest_line().to_owned())
         .unwrap_or_default()

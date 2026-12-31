@@ -30,6 +30,7 @@ impl XbabelHubView {
         self.hub.request_open_thread_media();
         self.poll_manual_news_feed_refresh(cx);
         self.poll_chat_media(cx);
+        repaint_hub_window |= self.hub.poll_voice_messages();
         repaint_hub_window |= self.poll_jitsi_call();
         repaint_hub_window |= self.poll_call_rings(now.hour() as u8);
         repaint_hub_window |= self.hub.poll_call_chat_history();

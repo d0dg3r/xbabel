@@ -34,6 +34,8 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 notify-rust = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
+# Reads the file of a voice message (AAC in an MP4).
+symphonia = { version = "0.5", default-features = false, features = ["aac", "isomp4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

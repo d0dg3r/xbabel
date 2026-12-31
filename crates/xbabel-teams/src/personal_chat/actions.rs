@@ -66,6 +66,26 @@ impl TeamsPersonalLibraryChat {
                         .map(|message_id| ChatActionOutcome::Sent { message_id })
                 }));
             }
+            ChatAction::SendVoice {
+                conversation_id,
+                clip,
+            } => {
+                let live = self.live_page_fetch.as_ref()?;
+                let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
+                let display_name = self.display_name.clone();
+                return Some(self.spawn_action(move || {
+                    let url = transport.upload_voice(&runtime, &conversation_id, &clip.bytes)?;
+                    transport
+                        .post_voice(
+                            &runtime,
+                            &conversation_id,
+                            &url,
+                            clip.seconds,
+                            &display_name,
+                        )
+                        .map(|message_id| ChatActionOutcome::Sent { message_id })
+                }));
+            }
             ChatAction::MarkRead { conversation_id } => {
                 let live = self.live_page_fetch.as_ref()?;
                 let (runtime, transport) = (live.runtime.clone(), Arc::clone(&live.transport));
