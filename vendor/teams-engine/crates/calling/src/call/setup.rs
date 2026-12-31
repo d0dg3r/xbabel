@@ -255,6 +255,7 @@ pub(super) struct DriveState {
     pub(super) joined_shares_tx: mpsc::UnboundedSender<JoinedShare>,
     pub(super) joined_shares: mpsc::UnboundedReceiver<JoinedShare>,
     pub(super) sent_replacement: Option<Replacement>,
+    pub(super) merge_pending: bool,
     pub(super) echo_add_tx: mpsc::UnboundedSender<Result<()>>,
     pub(super) echo_add_rx: mpsc::UnboundedReceiver<Result<()>>,
     pub(super) echo_add_pending: bool,
@@ -1266,6 +1267,7 @@ pub(super) async fn prepare(
         joined_shares_tx,
         joined_shares,
         sent_replacement,
+        merge_pending: false,
         echo_add_tx,
         echo_add_rx,
         echo_add_pending,
@@ -1290,6 +1292,11 @@ pub(super) async fn prepare(
         );
     }
     super::announced_shares::follow(&mut drive_state, options, live, control, timeline);
+    if let Some(link) = drive_state.media_links.get("replacement") {
+        let replacement = Replacement::of_call(link.clone());
+        drive_state.sent_replacement = Some(replacement.clone());
+        control.send(CallUpdate::ReplacementLink(replacement));
+    }
     Ok(drive_state)
 }
 

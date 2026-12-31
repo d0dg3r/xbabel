@@ -279,6 +279,7 @@ pub struct HubController {
     /// Volume of the live Teams Org **Call**, once the user changed it.
     call_volume: Option<call_volume::CallVolume>,
     call_timer: Option<call_timer::CallTimer>,
+    held_call: Option<held_call::HeldCall>,
     /// The live Teams Org meeting **Call** that requires **RecordingConsent**.
     call_recording_consent: Option<AccountId>,
     /// Consent failure or «consent first» line for the **RecordingConsent** strip.
@@ -603,6 +604,7 @@ mod frame;
 mod google_grants;
 mod google_session;
 pub use frame::TopbarLivePill;
+mod held_call;
 mod hub_backup;
 mod hub_call_devices;
 mod hub_sync;
@@ -804,6 +806,7 @@ impl HubController {
             call_notice: None,
             call_volume: None,
             call_timer: None,
+            held_call: None,
             call_recording_consent: None,
             call_recording_consent_failure: None,
             call_recording_running: None,

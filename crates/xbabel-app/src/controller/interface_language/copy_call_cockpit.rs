@@ -92,6 +92,38 @@ impl HubController {
         }
     }
 
+    /// The **Call** on **Hold** while another one is live.
+    pub(crate) fn held_call_title(&self, title: &str) -> String {
+        match self.interface_language {
+            InterfaceLanguage::German => format!("Gehalten: {title}"),
+            InterfaceLanguage::English => format!("On hold: {title}"),
+        }
+    }
+
+    /// The button that makes one **Call** of the held and the live one.
+    pub(crate) fn held_call_merge_label(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Anrufe zusammenlegen",
+            InterfaceLanguage::English => "Merge calls",
+        }
+    }
+
+    pub(crate) fn held_call_merging_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => "Wird zusammengelegt …",
+            InterfaceLanguage::English => "Merging …",
+        }
+    }
+
+    pub(crate) fn held_call_merge_failed_line(&self) -> &'static str {
+        match self.interface_language {
+            InterfaceLanguage::German => {
+                "Zusammenlegen hat nicht geklappt. Beide Anrufe laufen weiter."
+            }
+            InterfaceLanguage::English => "The calls could not be merged. Both go on.",
+        }
+    }
+
     /// Heading of the **MeetingTimer**.
     pub(crate) fn call_timer_heading(&self) -> &'static str {
         "Timer"

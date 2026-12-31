@@ -234,6 +234,28 @@ impl OrgCallTransport for FakeOrgCallTransport {
         Ok(())
     }
 
+    fn keep_held_call(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("keep-held".into());
+        Ok(())
+    }
+
+    fn take_back_held_call(&mut self) -> Result<(), ProviderError> {
+        self.log.borrow_mut().push("take-back-held".into());
+        Ok(())
+    }
+
+    fn merge_held_call(
+        &mut self,
+        held: &Participant,
+        live: Option<&Participant>,
+    ) -> Result<(), ProviderError> {
+        let live = live.map_or("-", |live| live.id.as_str());
+        self.log
+            .borrow_mut()
+            .push(format!("merge-held:{}:{live}", held.id));
+        Ok(())
+    }
+
     fn run_meeting_timer(&mut self, duration_ms: Option<u64>) -> Result<(), ProviderError> {
         self.log.borrow_mut().push(match duration_ms {
             Some(duration_ms) => format!("meeting-timer:{duration_ms}"),
