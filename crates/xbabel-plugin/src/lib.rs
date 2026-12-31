@@ -319,6 +319,7 @@ fn parse_messages(value: Value) -> Result<Vec<ChatLine>, ProviderError> {
         .map(|row| {
             let split = split_message_code_blocks(&row.body);
             ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: row.id,
                 body: split.text,

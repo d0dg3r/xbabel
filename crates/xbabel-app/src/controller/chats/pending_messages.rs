@@ -221,6 +221,7 @@ impl HubController {
     ) {
         let split = self.message_splitter(account_id)(text);
         let line = ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: local_id.to_string(),
             body: split.text.trim().to_string(),

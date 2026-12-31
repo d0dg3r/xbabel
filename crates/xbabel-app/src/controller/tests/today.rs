@@ -469,6 +469,7 @@ fn opening_a_today_group_row_keeps_today_on_that_conversation() {
             "standup",
         )]),
         messages: Ok(vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),
@@ -521,6 +522,7 @@ fn opening_a_today_meeting_chat_row_keeps_today_on_that_conversation() {
             "notes",
         )]),
         messages: Ok(vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "m1".into(),
             body: "latest page".into(),

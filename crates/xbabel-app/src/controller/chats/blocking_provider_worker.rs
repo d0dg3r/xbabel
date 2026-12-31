@@ -303,6 +303,9 @@ pub(crate) fn run_action(
         A::AnswerChatRequest { .. } => {
             return Err(ProviderError::unsupported("answer_chat_request"));
         }
+        A::ChangeReminder { .. } => {
+            return Err(ProviderError::unsupported("change_reminder"));
+        }
         A::LoadOlderMessages { conversation_id } => {
             return provider
                 .older_messages(&conversation_id)

@@ -447,6 +447,7 @@ fn org_library_open_loads_latest_page_marks_read_and_quiet_hours_keep_badge() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
@@ -795,6 +796,7 @@ fn org_library_send_failure_leaves_cache_and_marks_the_message_not_sent() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
@@ -837,6 +839,7 @@ fn org_library_send_failure_leaves_cache_and_marks_the_message_not_sent() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),
@@ -940,6 +943,7 @@ fn org_library_send_text_appends_to_open_conversation() {
         .with_conversation_messages(
             "19:ada_me@unq.gbl.spaces",
             vec![ChatLine {
+                root_id: None,
                 links: Vec::new(),
                 id: "1000".into(),
                 body: "Ship the hub".into(),

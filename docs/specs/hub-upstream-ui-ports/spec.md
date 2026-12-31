@@ -37,7 +37,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [29: Alone in a meeting](issues/29-alone-in-a-meeting.md) (`done`)
 - [30: No reminder for a deleted event](issues/30-no-reminder-for-a-deleted-event.md) (`done`)
 - [31: Owner decisions from wave 3](issues/31-owner-decisions-from-wave-3.md) (`done`)
-- [32: Remind me about a message](issues/32-remind-me-about-a-message.md) (`ready-for-agent`)
+- [32: Remind me about a message](issues/32-remind-me-about-a-message.md) (`done`)
 - [33: Accept or block a chat from somebody new](issues/33-accept-or-block-a-new-chat.md) (`done`)
 - [34: Blocked and possibly harmful messages are marked](issues/34-blocked-and-harmful-messages-are-marked.md) (`done`)
 - [35: Join with the sound of the room](issues/35-join-with-the-sound-of-the-room.md) (`done`)

@@ -400,6 +400,7 @@ fn slack_open_conversation_loads_latest_page() {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hello from slack".into(),
@@ -447,6 +448,7 @@ fn slack_open_conversation_marks_read_when_session_up() {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hello from slack".into(),
@@ -638,6 +640,7 @@ fn slack_send_text_appends_to_open_conversation() {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hi".into(),
@@ -688,6 +691,7 @@ fn slack_send_failure_shows_not_sent_and_keeps_list() {
     slack.messages.insert(
         "D001".into(),
         vec![ChatLine {
+            root_id: None,
             links: Vec::new(),
             id: "1710000000.000100".into(),
             body: "hi".into(),

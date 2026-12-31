@@ -398,6 +398,7 @@ impl ChatProvider for TalkHttpChatProvider {
                 let from_self =
                     m.actor_type == "users" && sender_id.is_some() && sender_id == signed_in;
                 ChatLine {
+                    root_id: None,
                     links: Vec::new(),
                     id: m.id.to_string(),
                     body: split.text,

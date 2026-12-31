@@ -31,6 +31,7 @@ mod org_actions;
 pub(crate) mod org_directory;
 mod org_edit;
 mod org_history;
+mod org_reminders;
 use org_history::FinishedReceipts;
 mod org_listing;
 mod org_message;
@@ -105,6 +106,7 @@ pub struct TeamsOrgLibraryChat {
     background_presence: Arc<OrgBackgroundPresence>,
     background_media: Arc<OrgBackgroundMedia>,
     background_history: Arc<org_history::OrgBackgroundHistory>,
+    background_reminders: Arc<Mutex<Option<org_reminders::FinishedReminders>>>,
     background_actions: Arc<org_actions::OrgBackgroundActions>,
     canned_direct_presence: Arc<Mutex<HashMap<String, Option<xbabel_core::PresenceStatus>>>>,
     conversation_images: HashMap<String, (String, SystemTime)>,
@@ -153,6 +155,7 @@ impl TeamsOrgLibraryChat {
             background_presence: Arc::new(OrgBackgroundPresence::default()),
             background_media: Arc::new(OrgBackgroundMedia::default()),
             background_history: Arc::default(),
+            background_reminders: Arc::default(),
             background_actions: Arc::default(),
             canned_direct_presence: Arc::new(Mutex::new(HashMap::new())),
             conversation_images: HashMap::new(),
@@ -1149,5 +1152,13 @@ impl ChatProvider for TeamsOrgLibraryChat {
 
     fn take_background_read_receipts(&self) -> Option<FinishedReceipts> {
         self.take_receipts_load()
+    }
+
+    fn begin_background_reminders(&self) -> bool {
+        self.begin_reminders_load()
+    }
+
+    fn take_background_reminders(&self) -> Option<org_reminders::FinishedReminders> {
+        self.take_reminders_load()
     }
 }

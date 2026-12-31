@@ -957,6 +957,7 @@ mod tests {
             lines: vec![
                 ChatLine::plain("1", "See this"),
                 ChatLine {
+                    root_id: None,
                     links: Vec::new(),
                     id: "2".into(),
                     body: "fn main() {}".into(),

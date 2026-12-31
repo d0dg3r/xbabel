@@ -515,6 +515,19 @@ pub trait ChatProvider {
         None
     }
 
+    /// Start reading the user's reminders on messages off the caller. `false` means there is
+    /// nothing to read them from now.
+    fn begin_background_reminders(&self) -> bool {
+        false
+    }
+
+    /// The finished read of the reminders that are not completed, once.
+    fn take_background_reminders(
+        &self,
+    ) -> Option<Result<Vec<crate::MessageReminder>, ProviderError>> {
+        None
+    }
+
     /// Time a send as a **ScheduledMessage** on a **Conversation** or **Channel**.
     /// Teams holds the clock. Defaults to Unsupported.
     fn create_scheduled_message(

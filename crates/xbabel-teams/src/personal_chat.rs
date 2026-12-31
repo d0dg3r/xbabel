@@ -967,7 +967,10 @@ impl ChatProvider for TeamsPersonalLibraryChat {
     }
 
     fn message_action_support(&self) -> MessageActionSupport {
-        MessageActionSupport::ALL
+        MessageActionSupport {
+            remind: false,
+            ..MessageActionSupport::ALL
+        }
     }
 
     fn begin_chat_action(&mut self, action: ChatAction) -> Option<ChatActionTicket> {

@@ -11,7 +11,7 @@ pub const OFFERED_REACTIONS: [(&str, &str); 3] = [("like", "👍"), ("heart", "�
 const QUOTE_PREVIEW_CHARS: usize = 80;
 
 /// The start of a message on one line, as a reply quotes it.
-fn quote_preview(body: &str) -> String {
+pub(super) fn quote_preview(body: &str) -> String {
     let words: Vec<&str> = body.split_whitespace().collect();
     words.join(" ").chars().take(QUOTE_PREVIEW_CHARS).collect()
 }
@@ -42,6 +42,10 @@ pub enum MessageActionKind {
     Delete,
     /// The text of the message goes to the clipboard; the service hears nothing.
     Copy,
+    /// «Erinnern»: the bar shows the times to choose from.
+    Remind,
+    RemindAt(ReminderChoice),
+    RemoveReminder,
     /// A reaction key from `OFFERED_REACTIONS`.
     React(&'static str),
 }
@@ -98,6 +102,8 @@ pub(crate) struct MessageActionsState {
     deleted: Option<(Row, String)>,
     /// The delete that waits for its second click: row and message.
     asking_delete: Option<(Row, String)>,
+    /// The message whose bar shows the times of «Erinnern».
+    choosing_reminder: Option<(Row, String)>,
 }
 
 /// A bar above the composer or the stream: its line and its button.
@@ -177,6 +183,7 @@ impl HubController {
         let pick = (row, message_id.to_owned());
         let state = &mut self.message_actions;
         state.asking_delete = None;
+        state.choosing_reminder = None;
         state.selected = if state.selected.as_ref() == Some(&pick) {
             None
         } else {
@@ -233,6 +240,9 @@ impl HubController {
         }
         let support = self.open_message_action_support(&conversation_id);
         let english = self.english();
+        if support.remind && self.chooses_reminder(message_id) {
+            return self.reminder_actions(message_id);
+        }
         // The one place that decides what a message offers.
         let mut actions = Vec::new();
         let mut offer = |offered: bool, kind, english_label: &str, german_label: &str| {
@@ -274,6 +284,23 @@ impl HubController {
             "Copy text",
             "Text kopieren",
         );
+        let reminded = self
+            .open_row()
+            .is_some_and(|row| self.has_reminder(&row, message_id));
+        offer(
+            support.remind,
+            MessageActionKind::Remind,
+            if reminded {
+                "Change reminder"
+            } else {
+                "Remind me"
+            },
+            if reminded {
+                "Erinnerung ändern"
+            } else {
+                "Erinnern"
+            },
+        );
         for (key, glyph) in OFFERED_REACTIONS {
             offer(support.react, MessageActionKind::React(key), glyph, glyph);
         }
@@ -282,6 +309,39 @@ impl HubController {
             action.asks_first = action.kind == MessageActionKind::Delete && !support.undo_delete;
         }
         actions
+    }
+
+    /// Whether the bar of `message_id` shows the times of «Erinnern».
+    fn chooses_reminder(&self, message_id: &str) -> bool {
+        let open = self.open_row();
+        self.message_actions
+            .choosing_reminder
+            .as_ref()
+            .is_some_and(|(row, m)| Some(row) == open.as_ref() && m == message_id)
+    }
+
+    /// The bar while it asks when: the times, and the way to take a set reminder away.
+    fn reminder_actions(&self, message_id: &str) -> Vec<MessageAction> {
+        let times = self
+            .reminder_choices()
+            .into_iter()
+            .map(|(choice, label)| (MessageActionKind::RemindAt(choice), label));
+        let reminded = self
+            .open_row()
+            .is_some_and(|row| self.has_reminder(&row, message_id));
+        let remove = if self.english() {
+            "Remove reminder"
+        } else {
+            "Erinnerung entfernen"
+        };
+        times
+            .chain(reminded.then(|| (MessageActionKind::RemoveReminder, remove.into())))
+            .map(|(kind, label)| MessageAction {
+                kind,
+                label,
+                asks_first: false,
+            })
+            .collect()
     }
 
     /// What «Text kopieren» puts on the clipboard for a message of the open stream.
@@ -311,6 +371,7 @@ impl HubController {
         }
         // Every action answers an open delete question: only the second «Löschen» confirms.
         let asked = self.message_actions.asking_delete.take();
+        self.message_actions.choosing_reminder = None;
         match kind {
             MessageActionKind::Reply => {
                 let author = if line.from_self {
@@ -350,6 +411,18 @@ impl HubController {
             }
             // The window owns the clipboard: see `open_message_copy_text`.
             MessageActionKind::Copy => Ok(None),
+            MessageActionKind::Remind => {
+                self.message_actions.choosing_reminder = Some((row, message_id.to_owned()));
+                Ok(None)
+            }
+            MessageActionKind::RemindAt(choice) => {
+                self.remind_about(row, &line, choice)?;
+                Ok(None)
+            }
+            MessageActionKind::RemoveReminder => {
+                self.remove_reminder(row, &line)?;
+                Ok(None)
+            }
             MessageActionKind::React(key) => {
                 self.add_open_reaction(&conversation_id, message_id, key)?;
                 Ok(None)
@@ -567,6 +640,7 @@ impl HubController {
         state.deleted.take_if(|(row, _)| gone(row));
         state.selected.take_if(|(row, _)| gone(row));
         state.asking_delete.take_if(|(row, _)| gone(row));
+        state.choosing_reminder.take_if(|(row, _)| gone(row));
     }
 
     /// A delete went through. Where the **Provider** can take it back, offer that; where it
