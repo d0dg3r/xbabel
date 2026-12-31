@@ -763,6 +763,8 @@ impl HubController {
                     badge: true,
                     sound: self.hub_notification_sound() && allowed && !muted,
                     desktop: allowed,
+                    account_id: Some(chat.account_id.clone()),
+                    conversation_id: Some(chat.id.clone()),
                 });
             }
             let written = self.store.upsert_conversation(&chat);
@@ -821,6 +823,8 @@ impl HubController {
                     badge: true,
                     sound: self.hub_notification_sound() && allowed && !muted,
                     desktop: allowed,
+                    account_id: Some(chat.account_id.clone()),
+                    conversation_id: Some(chat.id.clone()),
                 });
             }
             let written = self.store.upsert_conversation(&chat);

@@ -307,7 +307,8 @@ impl HubController {
         }
     }
 
-    /// The call banner. **Today** omits it so the slot is the only Call control set.
+    /// The call banner. **Today** first glance omits it so the slot is the only Call control set.
+    /// A focused stream opened from **Today** keeps the banner over that stream.
     /// **Calls** omits it during an active Call so the cockpit is the only Call control set.
     pub fn call_bar(&self) -> Option<&CallBanner> {
         let suppressed_on_calls = self.section == HubSection::Calls
@@ -317,11 +318,19 @@ impl HubController {
                     xbabel_core::CallState::Dialing | xbabel_core::CallState::Connected
                 )
             });
-        if self.section == HubSection::Today || suppressed_on_calls {
+        let today_first_glance =
+            self.section == HubSection::Today && !self.today_companion_visible();
+        if today_first_glance || suppressed_on_calls {
             None
         } else {
             self.call.call_banner.as_ref()
         }
+    }
+
+    /// Surface the incoming **Call** banner sits over. Hangup returns there.
+    pub fn call_banner_surface(&self) -> Option<HubSection> {
+        self.call.call_banner.as_ref()?;
+        Some(self.call_return_section.unwrap_or(self.section))
     }
 
     /// Tag/Woche/Monat/Agenda stay on the Calendar work surface.
@@ -459,9 +468,24 @@ impl HubController {
         })
     }
 
-    /// Jump from the **Today** draft preview card directly to **Drafts**.
-    pub fn open_today_drafts(&mut self) {
-        self.set_section(HubSection::Drafts);
+    /// Open a **Today** **DraftProposal** line into the focused stream.
+    pub fn open_today_draft_line(&mut self, draft_id: &str) -> Result<(), StoreError> {
+        let draft = self
+            .list_drafts_for_active_context()?
+            .into_iter()
+            .find(|draft| draft.id == draft_id)
+            .ok_or_else(|| StoreError::new(format!("Draft not found: {draft_id}")))?;
+        let conversation_id = draft
+            .conversation_id
+            .as_deref()
+            .ok_or_else(|| StoreError::new(self.drafts_conversation_missing()))?;
+        self.open_today_unread(&draft.account_id, conversation_id)
+            .map_err(|_| StoreError::new(self.drafts_conversation_missing()))?;
+        self.composer_prefill = Some(ComposerPrefill {
+            conversation_id: draft.conversation_id.clone(),
+            body: draft.body.clone(),
+        });
+        Ok(())
     }
 
     /// Persisted Quick Links for the **Today** panel, filtered by the active **Context**.
@@ -633,6 +657,25 @@ impl HubController {
         self.context_inspector_open = false;
         Ok(())
     }
+
+    /// A desktop chat notice click opens the same focused stream as the **Today** row.
+    pub fn open_desktop_chat_notice(
+        &mut self,
+        account_id: &AccountId,
+        conversation_id: &str,
+    ) -> Result<(), ProviderError> {
+        self.set_section(HubSection::Today);
+        self.open_today_unread(account_id, conversation_id)
+    }
+
+    /// A reminder notice click opens **Today** and that **UnifiedEvent**.
+    pub fn open_desktop_reminder_notice(&mut self, event_id: &str) {
+        self.set_section(HubSection::Today);
+        self.select_event(event_id);
+    }
+
+    /// A **Call** notice click leaves the open section. The ring stays a banner.
+    pub fn open_desktop_call_notice(&mut self) {}
 
     /// A stream opened from **Today** does not keep a browse list beside it.
     pub fn today_browse_list_beside_stream(&self) -> bool {

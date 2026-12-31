@@ -17,7 +17,9 @@ impl HubController {
                 state: CallState::Connected,
             }));
         } else {
+            let return_surface = self.call_banner_surface();
             self.set_call_banner(None);
+            self.return_to_call_banner_surface(return_surface);
         }
         if let Err(err) = &rejected {
             self.meeting_notice = Some(self.reject_failed_notice(err));
@@ -30,13 +32,23 @@ impl HubController {
             .call_provider_mut(account_id)
             .and_then(|provider| provider.hangup());
         self.forget_live_call(account_id);
+        let return_surface = self.call_banner_surface();
         self.end_call(account_id);
+        self.return_to_call_banner_surface(return_surface);
         self.publish_call_report_after_hangup(account_id);
         self.take_back_held_call(account_id);
         if let Err(err) = &hung_up {
             self.meeting_notice = Some(self.hangup_failed_notice(err));
         }
         hung_up
+    }
+
+    /// Hangup returns to the surface the incoming **Call** banner sat over.
+    pub(crate) fn return_to_call_banner_surface(&mut self, surface: Option<HubSection>) {
+        self.call_return_section = None;
+        if let Some(section) = surface {
+            self.set_section(section);
+        }
     }
 }
 
