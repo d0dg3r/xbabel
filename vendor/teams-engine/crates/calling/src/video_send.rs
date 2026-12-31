@@ -992,8 +992,6 @@ impl LocalVideo {
         true
     }
 
-    /// What `open_portal` leaves behind while the picker is open, without
-    /// opening the system picker.
     #[cfg(test)]
     pub(crate) fn start_portal_share_for_test(&mut self) {
         self.portal_armed = false;

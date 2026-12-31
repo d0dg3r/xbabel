@@ -9,4 +9,4 @@ crates/xbabel-app/src/controller/people.rs 1585
 crates/xbabel-app/src/controller/settings_accounts.rs 1669
 crates/xbabel-teams/tests/org_call.rs 2101
 crates/xbabel-teams/tests/org_conversation_paging.rs 1833
-crates/xbabel-teams/tests/personal_list_and_gate.rs 1210
+crates/xbabel-teams/tests/personal_list_and_gate.rs 1207

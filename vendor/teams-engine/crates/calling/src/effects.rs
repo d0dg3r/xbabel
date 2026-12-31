@@ -951,8 +951,7 @@ mod tests {
         ) -> Result<(), crate::gpu_compositor::GpuComposeError> {
             let mut state = self.state.lock().unwrap();
             state.compose_calls += 1;
-            state.saw_portrait_blur =
-                matches!(backdrop, crate::composite::Backdrop::LightBlur);
+            state.saw_portrait_blur = matches!(backdrop, crate::composite::Backdrop::LightBlur);
             let next = state.compose_results.pop_front().unwrap_or(Ok(200));
             drop(state);
             match next {

@@ -241,10 +241,7 @@ mod tests {
             .teams_sharing_channel("OID:shared@tenant")
             .await
             .unwrap();
-        assert_eq!(
-            teams,
-            ["19:own@thread.tacv2", "19:other@thread.tacv2"]
-        );
+        assert_eq!(teams, ["19:own@thread.tacv2", "19:other@thread.tacv2"]);
         let request = answer.0.lock().unwrap().clone().expect("a request");
         assert_eq!(
             request.url,

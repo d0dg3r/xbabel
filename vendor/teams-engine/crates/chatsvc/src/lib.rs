@@ -87,6 +87,7 @@ pub use cards::{
     bot_guid, bot_mri,
 };
 pub use channel_notifications::{ChannelNotificationLevel, ChannelNotifications, ChannelSettings};
+pub use channel_sharing::{ChannelShare, ShareProblem, ShareRefusal, SharedChannel};
 pub use channel_visibility::{ChannelKind, ChannelMembership, ChannelTarget, ChannelVisibility};
 pub use chat_listing::{ChatListing, ConversationPage, MessagePage, aggregator_chat};
 pub use chat_notifications::{ChatNotificationMode, ChatNotificationWrite, DesktopNotifications};
@@ -164,7 +165,6 @@ pub use substrate_search::{
     QueryRequest, QueryResults, QueryScope, SearchIdentity, SearchSession, SubstrateSearch,
     Suggestions,
 };
-pub use channel_sharing::{ChannelShare, ShareProblem, ShareRefusal, SharedChannel};
 pub use team_admin::{
     ChannelEdit, ChannelPrivacy, ExistingChannel, Mailbox, NewChannel, TeamAdmin,
 };
