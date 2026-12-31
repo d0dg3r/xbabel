@@ -35,7 +35,7 @@ The engine part of the wave is merged (PR #94, [ledger](../../../vendor/teams-en
 - [27: Mic and camera the organizer turned off](issues/27-mic-and-camera-the-organizer-turned-off.md) (`ready-for-agent`)
 - [28: Who is external, a guest, or not verified](issues/28-who-is-external-or-a-guest.md) (`ready-for-agent`)
 - [29: Alone in a meeting](issues/29-alone-in-a-meeting.md) (`ready-for-agent`)
-- [30: No reminder for a deleted event](issues/30-no-reminder-for-a-deleted-event.md) (`ready-for-agent`)
+- [30: No reminder for a deleted event](issues/30-no-reminder-for-a-deleted-event.md) (`done`)
 - [31: Owner decisions from wave 3](issues/31-owner-decisions-from-wave-3.md) (`done`)
 - [32: Remind me about a message](issues/32-remind-me-about-a-message.md) (`ready-for-agent`)
 - [33: Accept or block a chat from somebody new](issues/33-accept-or-block-a-new-chat.md) (`ready-for-agent`)

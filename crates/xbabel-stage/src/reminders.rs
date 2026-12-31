@@ -39,10 +39,25 @@ impl QuietHoursWindow {
     }
 }
 
+/// The names an event goes by. A merged event takes the id of whichever source answered first;
+/// its iCalUID stays.
+fn names(event: &UnifiedEvent) -> impl Iterator<Item = String> {
+    let uid = event.ical_uid.as_deref().map(str::trim).unwrap_or_default();
+    let uid = (!uid.is_empty()).then(|| format!("uid:{}", uid.to_ascii_lowercase()));
+    [Some(event.id.clone()), uid].into_iter().flatten()
+}
+
+/// Whether the event is one to be reminded of at all.
+fn is_reminded_of(event: &UnifiedEvent) -> bool {
+    event.all_day_date.is_none() && event.rsvp_status != Some(RsvpStatus::Declined)
+}
+
 /// Reminder payload ready for banner + desktop notification display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DueReminder {
     pub event_id: String,
+    /// All names of the event, to find it again after a sync.
+    names: Vec<String>,
     pub title: String,
     pub context: ContextKind,
     pub start_epoch_secs: i64,
@@ -50,12 +65,32 @@ pub struct DueReminder {
     pub primary_link: Option<MeetingLink>,
 }
 
+impl DueReminder {
+    /// Take over what a sync changed. `false` once the event is gone, declined or at another
+    /// time: a moved event gets a reminder of its own.
+    pub fn follow<'a>(&mut self, events: impl IntoIterator<Item = &'a UnifiedEvent>) -> bool {
+        let same = events.into_iter().find(|event| {
+            event.start_epoch_secs == self.start_epoch_secs
+                && is_reminded_of(event)
+                && names(event).any(|name| self.names.contains(&name))
+        });
+        let Some(event) = same else {
+            return false;
+        };
+        self.event_id = event.id.clone();
+        self.names = names(event).collect();
+        self.title = event.title.clone();
+        self.primary_link = event.meeting_links.first().cloned();
+        true
+    }
+}
+
 /// Deduplicated in-memory pre-join reminder scheduler.
 #[derive(Debug)]
 pub struct ReminderScheduler {
     lead_secs: i64,
     notified_keys: HashSet<(String, i64)>,
-    dismissed_ids: HashSet<String>,
+    dismissed_keys: HashSet<(String, i64)>,
 }
 
 impl Default for ReminderScheduler {
@@ -69,13 +104,15 @@ impl ReminderScheduler {
         Self {
             lead_secs: lead_secs.max(1),
             notified_keys: HashSet::new(),
-            dismissed_ids: HashSet::new(),
+            dismissed_keys: HashSet::new(),
         }
     }
 
-    /// Marks `event_id` as dismissed so the banner stays hidden until next session/reschedule.
-    pub fn dismiss(&mut self, event_id: &str) {
-        self.dismissed_ids.insert(event_id.to_string());
+    /// No more reminder of `event` in this session, unless it moves to another time.
+    pub fn dismiss(&mut self, event: &UnifiedEvent) {
+        let start = event.start_epoch_secs;
+        self.dismissed_keys
+            .extend(names(event).map(|name| (name, start)));
     }
 
     /// Evaluates upcoming `(event, context)` items using Work quiet hours only (legacy helper).
@@ -111,7 +148,7 @@ impl ReminderScheduler {
     ) -> Vec<DueReminder> {
         let mut due = Vec::new();
         for (event, context) in events {
-            if event.all_day_date.is_some() || event.rsvp_status == Some(RsvpStatus::Declined) {
+            if !is_reminded_of(event) {
                 continue;
             }
             let allowed = match context {
@@ -121,7 +158,10 @@ impl ReminderScheduler {
             if !allowed {
                 continue;
             }
-            if self.dismissed_ids.contains(&event.id) {
+            let keys: Vec<(String, i64)> = names(event)
+                .map(|name| (name, event.start_epoch_secs))
+                .collect();
+            if keys.iter().any(|key| self.dismissed_keys.contains(key)) {
                 continue;
             }
 
@@ -130,13 +170,15 @@ impl ReminderScheduler {
                 continue;
             }
 
-            let key = (event.id.clone(), event.start_epoch_secs);
-            if !self.notified_keys.insert(key) {
+            let known = keys.iter().any(|key| self.notified_keys.contains(key));
+            self.notified_keys.extend(keys);
+            if known {
                 continue;
             }
 
             due.push(DueReminder {
                 event_id: event.id.clone(),
+                names: names(event).collect(),
                 title: event.title.clone(),
                 context: *context,
                 start_epoch_secs: event.start_epoch_secs,

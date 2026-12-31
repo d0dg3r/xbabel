@@ -13,13 +13,13 @@ const NOW: i64 = 1_800_000_000;
 
 /// A Hub with two ICS **CalendarSource**s «Feiertage» and «Schulferien», each on its own
 /// **Account**.
-struct TwoSourceHub {
-    hub: HubController,
-    holidays: CalendarSourceConfig,
-    school: CalendarSourceConfig,
+pub(super) struct TwoSourceHub {
+    pub(super) hub: HubController,
+    pub(super) holidays: CalendarSourceConfig,
+    pub(super) school: CalendarSourceConfig,
 }
 
-fn hub_with_two_sources() -> TwoSourceHub {
+pub(super) fn hub_with_two_sources() -> TwoSourceHub {
     let store = SqliteHubStore::open_in_memory().expect("store");
     let mut hub = HubController::boot_with_secrets(
         HubConfig::default(),
@@ -54,7 +54,11 @@ fn add_source(hub: &mut HubController, name: &str) -> CalendarSourceConfig {
         .clone()
 }
 
-fn event_of(id: &str, sources: &[&CalendarSourceConfig], start_epoch_secs: i64) -> UnifiedEvent {
+pub(super) fn event_of(
+    id: &str,
+    sources: &[&CalendarSourceConfig],
+    start_epoch_secs: i64,
+) -> UnifiedEvent {
     UnifiedEvent {
         id: id.into(),
         title: format!("Termin {id}"),
@@ -66,7 +70,10 @@ fn event_of(id: &str, sources: &[&CalendarSourceConfig], start_epoch_secs: i64) 
     }
 }
 
-fn fetched(events: Vec<UnifiedEvent>, synced: &[&CalendarSourceConfig]) -> FetchedCalendar {
+pub(super) fn fetched(
+    events: Vec<UnifiedEvent>,
+    synced: &[&CalendarSourceConfig],
+) -> FetchedCalendar {
     FetchedCalendar {
         events,
         synced_source_ids: synced.iter().map(|s| s.id.clone()).collect(),
