@@ -1,12 +1,12 @@
 # Feature Spec: Upstream Fix Wave
 
-**Status:** ready-for-human
+**Status:** done
 
 Late fixes from upstream library `main` after `UPSTREAM_CURSOR` (`fd078172`). The engine take is on `feat/upstream-fix-wave`. `UPSTREAM_CURSOR` stays at `fd078172` because this wave is not a contiguous prefix. The next wave finds these SHAs in the [ledger](../../../vendor/teams-engine/UPSTREAM_LEDGER.md).
 
 ## Tickets
 
-- [01: Owner live check](issues/01-owner-live-check.md) (`ready-for-human`)
+- [01: Owner live check](issues/01-owner-live-check.md) (`done`)
 
 ## Taken
 
