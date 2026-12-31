@@ -440,3 +440,43 @@ fn an_edit_shown_before_the_reload_keeps_a_quote_the_words_do_not_end() {
     assert_eq!(lines[0].own_text.as_deref(), Some("own ``` y"));
     assert!(lines[0].edited);
 }
+
+/// A comment above two forwarded messages, as Teams stores it.
+fn forward(comment: &str) -> (Value, String) {
+    let quote = |text: &str| {
+        format!("<blockquote itemtype=\"http://schema.skype.com/Forward\">{text}</blockquote>")
+    };
+    let forwarded = format!(
+        "{}\n{}",
+        quote("<blockquote itemtype=\"http://schema.skype.com/Reply\">a</blockquote><p>b</p>"),
+        quote("<table><tr><td>1</td></tr></table>")
+    );
+    let mut message = html(&format!("{comment}{forwarded}"));
+    message["properties"] = json!({
+        "originalMessageContext": {"messageId": 42},
+        "originalMessageContext1": "{\"messageId\":\"43\"}"
+    });
+    (message, forwarded)
+}
+
+#[tokio::test]
+async fn the_comment_of_a_forward_can_be_edited_and_the_forward_stays() {
+    let (message, forwarded) = forward("<p>please read</p>");
+    let line = read(message.clone()).await;
+    assert!(!line.edit_locked);
+    assert_eq!(line.own_text.as_deref(), Some("please read"));
+
+    let body = written_body(message, "read this").await;
+
+    assert_eq!(body["content"], format!("read this{forwarded}"));
+    assert_eq!(
+        body["properties"]["originalMessageContext"]["messageId"],
+        42
+    );
+}
+
+#[tokio::test]
+async fn a_forward_whose_comment_holds_more_than_words_stays_locked() {
+    let (message, _) = forward("<p>see <img src=\"https://example.com/a.png\"></p>");
+    assert!(read(message).await.edit_locked);
+}
