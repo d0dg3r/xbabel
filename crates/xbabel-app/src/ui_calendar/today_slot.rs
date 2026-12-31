@@ -554,7 +554,7 @@ impl XbabelHubView {
                     relative_time_label.as_str(),
                 ]
                 .join(", ");
-                h_flex()
+                v_flex()
                     .spoken("today-slot", Role::Button, slot_spoken)
                     .w_full()
                     .px(px(16.))
@@ -563,9 +563,8 @@ impl XbabelHubView {
                     .bg(surface_rgba(hero_surface.event_bg))
                     .border_1()
                     .border_color(event_border)
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
+                    .items_start()
+                    .gap(px(10.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover_bg))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -720,7 +719,6 @@ impl XbabelHubView {
             return self.render_today_inspector(paints, cx).into_any_element();
         }
         let panel_bg = surface_rgba(agenda_surface.panel_bg);
-        let panel_border = surface_rgba(agenda_surface.panel_border);
         let row_bg = surface_rgba(agenda_surface.row_bg);
         let row_hover_bg = surface_rgba(agenda_surface.row_hover_bg);
         let row_border = surface_rgba(agenda_surface.row_border);
@@ -728,87 +726,20 @@ impl XbabelHubView {
         let now_border = surface_rgba(agenda_surface.now_border);
         let now_badge_bg = surface_rgba(agenda_surface.now_badge_bg);
         let now_badge_text = surface_rgba(agenda_surface.now_badge_text);
-        let text_primary = surface_rgba(surface::ObsidianText::Primary.color());
         let text_secondary = surface_rgba(surface::ObsidianText::Secondary.color());
-        let text_muted = surface_rgba(surface::ObsidianText::Muted.color());
         let past_opacity = f32::from(agenda_surface.past_opacity_percent) / 100.0;
         let past_hover_opacity = f32::from(agenda_surface.past_hover_opacity_percent) / 100.0;
-        let count_label = self.hub.today_agenda_count_label(agenda.len());
-        let body_size = px(f32::from(self.step_size(surface::ShellStep::Body)));
         let meta_size = px(f32::from(self.step_size(surface::ShellStep::Meta)));
 
-        let header = h_flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        svg()
-                            .path(surface::LucideIcon::Calendar.asset_path())
-                            .size(px(14.))
-                            .text_color(text_secondary),
-                    )
-                    .child(
-                        div()
-                            .font_family("Inter")
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(body_size)
-                            .text_color(text_primary)
-                            .child(self.hub.today_agenda_heading()),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(8.))
-                    .py(px(2.))
-                    .rounded_full()
-                    .bg(row_bg)
-                    .border_1()
-                    .border_color(row_border)
-                    .text_size(meta_size)
-                    .text_color(text_secondary)
-                    .child(count_label),
-            );
-
         let body = if agenda.is_empty() {
-            v_flex()
-                .id("today-agenda-empty")
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .py_8()
-                .child(
-                    div()
-                        .size(px(44.))
-                        .rounded_full()
-                        .bg(row_bg)
-                        .border_1()
-                        .border_color(row_border)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            svg()
-                                .path(surface::LucideIcon::Calendar.asset_path())
-                                .size(px(20.))
-                                .text_color(text_muted),
-                        ),
-                )
-                .child(inter_line(
-                    surface::TypeStep::Meta,
-                    self.step_size(surface::ShellStep::Meta),
-                    self.hub.today_day_is_free(),
-                ))
+            self.today_empty_line("today-agenda-empty", self.hub.today_day_is_free())
                 .into_any_element()
         } else {
             let now_badge_label = self.hub.today_now_badge();
             h_flex()
                 .id("today-agenda-film")
                 .w_full()
+                .items_stretch()
                 .gap_2()
                 .overflow_x_scroll()
                 .children(agenda.into_iter().enumerate().map(|(idx, row)| {
@@ -925,15 +856,9 @@ impl XbabelHubView {
         };
 
         v_flex()
-            .flex_1()
-            .min_h_0()
-            .p_4()
-            .gap_3()
-            .rounded_lg()
-            .bg(panel_bg)
-            .border_1()
-            .border_color(panel_border)
-            .child(header)
+            .w_full()
+            .gap(px(4.))
+            .child(self.today_kicker("today-agenda-header", self.hub.today_agenda_heading(), None))
             .child(body)
             .into_any_element()
     }
@@ -973,9 +898,6 @@ impl XbabelHubView {
             .items_center()
             .justify_between()
             .gap_4()
-            .pb(px(16.))
-            .border_b_1()
-            .border_color(border_subtle)
             .child(
                 v_flex()
                     .gap(px(2.))
@@ -1102,7 +1024,7 @@ impl XbabelHubView {
         }
         let day_header = self.render_today_header(cx);
         let arrangement = surface::today_arrangement();
-        let mut first_glance = v_flex().w_full().gap_3();
+        let mut first_glance = v_flex().w_full().gap(px(16.));
         for region in arrangement.first_glance {
             first_glance = first_glance.child(match region {
                 surface::TodayRegion::Slot => self.render_today_slot(paints, cx).into_any_element(),
@@ -1122,24 +1044,16 @@ impl XbabelHubView {
             .min_h_0()
             .overflow_y_scroll()
             .child(
-                h_flex()
+                v_flex()
                     .w_full()
-                    .justify_center()
-                    .px(px(24.))
-                    .py(px(20.))
-                    .child(
-                        v_flex()
-                            .w_full()
-                            .max_w(surface::shell_geometry_px(
-                                surface::today_content_measure_px(),
-                            ))
-                            .gap(px(20.))
-                            .child(day_header)
-                            .child(first_glance)
-                            .children(self.render_today_drafts_preview(cx))
-                            .child(self.render_today_quick_links(cx))
-                            .child(self.render_today_news(cx)),
-                    ),
+                    .px(px(18.))
+                    .py(px(16.))
+                    .gap(px(16.))
+                    .child(day_header)
+                    .child(first_glance)
+                    .children(self.render_today_drafts_preview(cx))
+                    .child(self.render_today_quick_links(cx))
+                    .child(self.render_today_news(cx)),
             )
             .into_any_element()
     }

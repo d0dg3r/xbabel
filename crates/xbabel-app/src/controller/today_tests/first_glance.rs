@@ -124,23 +124,72 @@ fn today_header_unread_summary_counts_reply_needed_rows() {
 }
 
 #[test]
-fn today_view_fills_the_available_width_capped_by_the_today_content_measure() {
+fn today_view_fills_the_workspace_width_without_a_measure() {
     let today_view = include_str!("../../ui_calendar/today_slot.rs");
-    let unread = include_str!("../../ui_calendar/today.rs");
-    let news = include_str!("../../ui_calendar/today_news.rs");
-    assert!(
-        today_view.contains("pub(crate) fn render_today"),
-        "shell test names the Today view"
-    );
     let render_today = today_view
         .split("pub(crate) fn render_today")
         .nth(1)
         .expect("Today view");
-    assert!(render_today.contains("today_content_measure_px()"));
     assert!(render_today.contains(".w_full()"));
     assert!(
-        !unread.contains(".w(px(380.))") && !news.contains(".w(px(380.))"),
-        "Today content fills the available width"
+        !render_today.contains("max_w(") && !render_today.contains("justify_center()"),
+        "Today is not a centred column"
+    );
+}
+
+#[test]
+fn today_sections_have_a_quiet_heading_and_no_panel() {
+    for (name, source, start, end) in [
+        (
+            "agenda",
+            include_str!("../../ui_calendar/today_slot.rs"),
+            "fn render_today_agenda",
+            "fn render_today_header",
+        ),
+        (
+            "reply-needed",
+            include_str!("../../ui_calendar/today_reply_rows.rs"),
+            "fn render_today_unread",
+            "fn render_today_reply_row",
+        ),
+        (
+            "Quick Links",
+            include_str!("../../ui_calendar/today.rs"),
+            "fn render_today_quick_links",
+            "fn section_page_header",
+        ),
+        (
+            "News",
+            include_str!("../../ui_calendar/today_news.rs"),
+            "fn render_today_news",
+            "\u{0}",
+        ),
+    ] {
+        let body = source
+            .split(start)
+            .nth(1)
+            .and_then(|rest| rest.split(end).next())
+            .expect(name);
+        assert!(body.contains("today_kicker("), "{name} has a quiet heading");
+        assert!(
+            !body.contains("border_color(panel_border)"),
+            "{name} has no panel around it"
+        );
+    }
+}
+
+#[test]
+fn join_on_the_interrupt_band_sits_under_the_event_title() {
+    let today_view = include_str!("../../ui_calendar/today_slot.rs");
+    let event = today_view
+        .split("controller::TodaySlot::Event {")
+        .nth(1)
+        .and_then(|rest| rest.split("fn render_today_agenda").next())
+        .expect("event slot");
+    assert!(event.contains("\"today-slot-join\""));
+    assert!(
+        !event.contains("justify_between()"),
+        "Join is not pushed to the far edge"
     );
 }
 
@@ -329,7 +378,10 @@ fn today_plus_event_opens_the_calendar_editor() {
 #[test]
 fn today_split_keeps_the_day_header_interrupt_film_inspector_and_reply_needed_list() {
     let today_view = include_str!("../../ui_calendar/today_slot.rs");
-    let unread = include_str!("../../ui_calendar/today.rs");
+    let unread = concat!(
+        include_str!("../../ui_calendar/today.rs"),
+        include_str!("../../ui_calendar/today_reply_rows.rs")
+    );
     let inspector = include_str!("../../ui_calendar/inspector.rs");
     assert!(today_view.contains("today-executive-header"));
     assert!(today_view.contains("today_header("));

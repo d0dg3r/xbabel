@@ -91,6 +91,16 @@ pub struct TodayUnreadRow {
     pub context: ContextKind,
 }
 
+impl TodayUnreadRow {
+    /// The quiet third line of a reply-needed row: the **Account**, then the email of a Direct.
+    pub fn account_line(&self) -> String {
+        match self.direct_participant_email.as_deref() {
+            Some(email) => format!("{} · {email}", self.account_badge),
+            None => self.account_badge.clone(),
+        }
+    }
+}
+
 /// One pending **Babelfish** **DraftProposal** line in the **Today** preview card (ADR-0025).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodayDraftPreviewRow {

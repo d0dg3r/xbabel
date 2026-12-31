@@ -44,8 +44,16 @@ impl HubController {
         self.phrase("Nichts braucht eine Antwort", "Nothing needs a reply")
     }
 
+    /// The **Context** mark of a reply-needed row: the bare word the title bar filter uses.
+    pub fn today_context_label(&self, context: ContextKind) -> &'static str {
+        match context {
+            ContextKind::Work => self.calendar_context_work(),
+            ContextKind::Personal => self.calendar_context_personal(),
+        }
+    }
+
     pub fn today_unread_heading(&self) -> &'static str {
-        self.phrase("Ungelesen", "Unread")
+        self.phrase("Braucht eine Antwort", "Needs a reply")
     }
 
     pub fn today_drafts_heading(&self) -> &'static str {
@@ -70,25 +78,6 @@ impl HubController {
 
     pub fn today_agenda_heading(&self) -> &'static str {
         self.phrase("Agenda", "Agenda")
-    }
-
-    pub fn today_agenda_count_label(&self, count: usize) -> String {
-        match self.interface_language {
-            InterfaceLanguage::German => {
-                if count == 1 {
-                    "1 Termin".to_string()
-                } else {
-                    format!("{count} Termine")
-                }
-            }
-            InterfaceLanguage::English => {
-                if count == 1 {
-                    "1 event".to_string()
-                } else {
-                    format!("{count} events")
-                }
-            }
-        }
     }
 
     pub fn calendar_jump_today(&self) -> &'static str {
@@ -566,15 +555,11 @@ mod tests {
     }
 
     #[test]
-    fn today_agenda_heading_and_count_localize_for_german_and_english() {
+    fn today_agenda_heading_localizes_for_german_and_english() {
         let de = hub_in("de");
         let en = hub_in("en");
         assert_eq!(de.today_agenda_heading(), "Agenda");
         assert_eq!(en.today_agenda_heading(), "Agenda");
-        assert_eq!(de.today_agenda_count_label(1), "1 Termin");
-        assert_eq!(de.today_agenda_count_label(3), "3 Termine");
-        assert_eq!(en.today_agenda_count_label(1), "1 event");
-        assert_eq!(en.today_agenda_count_label(3), "3 events");
     }
 
     #[test]
@@ -1274,8 +1259,17 @@ mod tests {
     }
 
     #[test]
+    fn the_context_mark_on_today_is_the_bare_word_of_the_filter() {
+        for (language, work, personal) in [("de", "Arbeit", "Privat"), ("en", "Work", "Personal")] {
+            let hub = hub_in(language);
+            assert_eq!(hub.today_context_label(ContextKind::Work), work);
+            assert_eq!(hub.today_context_label(ContextKind::Personal), personal);
+        }
+    }
+
+    #[test]
     fn today_unread_heading_localizes_german_and_english() {
-        assert_eq!(hub_in("de").today_unread_heading(), "Ungelesen");
-        assert_eq!(hub_in("en").today_unread_heading(), "Unread");
+        assert_eq!(hub_in("de").today_unread_heading(), "Braucht eine Antwort");
+        assert_eq!(hub_in("en").today_unread_heading(), "Needs a reply");
     }
 }

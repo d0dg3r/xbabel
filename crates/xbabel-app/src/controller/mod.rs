@@ -697,7 +697,7 @@ pub use source_connect::{
     GoogleConsentGrant, GoogleConsentRequest, SourceConnectKind, SourceConnectStep,
 };
 pub(crate) use today::meeting_platform_label;
-pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, local_day_changed};
+pub use today::{TodayEventTiming, TodaySlot, TodayStageLine, TodayUnreadRow, local_day_changed};
 pub use today_news::{TODAY_NEWS_PAGE_CAP, fetch_news_feed_jobs};
 
 use chats::{CallBanner, HubAlert, OpenThread, SessionUse};

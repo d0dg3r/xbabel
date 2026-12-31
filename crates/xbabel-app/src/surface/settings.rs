@@ -28,7 +28,7 @@ pub fn settings_meta() -> TypeRole {
     }
 }
 
-/// Width policy of a **Settings** card: the available width, capped by the **Today** measure.
+/// Width policy of a **Settings** card: the available width, capped at a readable measure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettingsCardMeasure {
     pub layout: StageLayoutMode,
@@ -38,7 +38,7 @@ pub struct SettingsCardMeasure {
 pub fn settings_card_measure() -> SettingsCardMeasure {
     SettingsCardMeasure {
         layout: StageLayoutMode::MaxMeasure,
-        max_measure_px: today_content_measure_px(),
+        max_measure_px: 1080,
     }
 }
 

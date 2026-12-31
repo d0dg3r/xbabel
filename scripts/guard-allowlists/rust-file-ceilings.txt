@@ -4,7 +4,7 @@
 # At 1200 lines or below, delete the row.
 # domain.rs is the type catalog and is exempt; see docs/agents/file-shape.md.
 crates/xbabel-app/src/controller/call.rs 1251
-crates/xbabel-app/src/controller/catalog_calendar.rs 1281
+crates/xbabel-app/src/controller/catalog_calendar.rs 1275
 crates/xbabel-app/src/controller/people.rs 1585
 crates/xbabel-app/src/controller/settings_accounts.rs 1669
 crates/xbabel-teams/tests/org_call.rs 2101
