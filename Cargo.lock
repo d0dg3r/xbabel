@@ -1133,7 +1133,7 @@ dependencies = [
 
 [[package]]
 name = "calling"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "cc",
@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "chatsvc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9458,7 +9458,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -12825,7 +12825,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -12863,7 +12863,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-babelfish"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "reqwest 0.12.28",
  "serde",
@@ -12876,7 +12876,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-calendar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -12893,7 +12893,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "libc",
@@ -12906,7 +12906,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-jitsi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "calling",
@@ -12924,7 +12924,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-mail"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -12945,7 +12945,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-matrix"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "matrix-sdk",
  "tokio",
@@ -12955,7 +12955,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-plugin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -12965,7 +12965,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-screenshot-seeder"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "tempfile",
@@ -12976,14 +12976,14 @@ dependencies = [
 
 [[package]]
 name = "xbabel-sip"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "xbabel-core",
 ]
 
 [[package]]
 name = "xbabel-slack"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "rand 0.9.5",
@@ -12997,7 +12997,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-stage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -13007,7 +13007,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "dbus-secret-service",
@@ -13025,7 +13025,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-talk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
@@ -13036,7 +13036,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-teams"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "calling",
  "chatsvc",
@@ -13053,7 +13053,7 @@ dependencies = [
 
 [[package]]
 name = "xbabel-transcribe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "reqwest 0.12.28",

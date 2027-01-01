@@ -8,7 +8,7 @@
 #          (das GitHub-Repo ist privat, ein Tarball-Download bräuchte einen Token).
 
 pkgname=xbabel
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Desktop communication and calendar hub (Teams, Jitsi, Meet, SIP, Matrix, Slack, Talk)'
 arch=('x86_64')
@@ -21,7 +21,7 @@ depends=(
   'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'vulkan-icd-loader'
   'libx11' 'libxcb' 'libxext' 'libxfixes' 'libxdamage' 'libxrandr' 'libxcomposite'
   'libdrm' 'mesa' 'libva'
-  'fontconfig' 'freetype2' 'openssl' 'alsa-lib' 'dbus' 'glib2' 'zstd'
+  'fontconfig' 'freetype2' 'openssl' 'alsa-lib' 'libpulse' 'dbus' 'glib2' 'zstd'
 )
 # Build: bindgen braucht clang, WebRTC/whisper bauen C++ über cmake.
 # libpipewire: ohne die Header baut die Engine still ohne PipeWire-Kameras.

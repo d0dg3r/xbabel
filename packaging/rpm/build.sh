@@ -12,7 +12,7 @@ dnf install -y --setopt=install_weak_deps=False \
   libX11-devel libxcb-devel libXext-devel libXfixes-devel \
   libXdamage-devel libXrandr-devel libXcomposite-devel \
   libdrm-devel mesa-libgbm-devel libva-devel \
-  fontconfig-devel freetype-devel openssl-devel alsa-lib-devel \
+  fontconfig-devel freetype-devel openssl-devel alsa-lib-devel pulseaudio-libs-devel \
   dbus-devel glib2-devel libzstd-devel pipewire-devel
 
 export CARGO_HOME=/build/cargo CARGO_TARGET_DIR=/build/target CARGO_INCREMENTAL=0

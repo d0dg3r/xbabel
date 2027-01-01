@@ -21,7 +21,7 @@ apt-get install -y --no-install-recommends \
   libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxfixes-dev \
   libxdamage-dev libxrandr-dev libxcomposite-dev \
   libdrm-dev libgbm-dev libva-dev \
-  libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev \
+  libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev libpulse-dev \
   libdbus-1-dev libglib2.0-dev libzstd-dev libpipewire-0.3-dev
 
 # --- Clang 21 von apt.llvm.org: das vorgebaute libwebrtc verlangt mindestens 21, Ubuntu 24.04 hat 18 ---
