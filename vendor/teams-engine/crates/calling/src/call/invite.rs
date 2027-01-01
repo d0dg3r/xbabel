@@ -90,6 +90,7 @@ mod tests {
             target: &target,
             modalities: &modalities,
             direct: true,
+            personal: false,
         };
         let timeline = Timeline::new(false);
         let placing = invite(&mut control, &signaling, &invitation, &timeline);

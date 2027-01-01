@@ -411,13 +411,17 @@ try {
     return { status: stored.status, body: { id, base: ams.origin } };
   };
 
-  // Rust sees no secret, also when a service puts one into its answer.
+  // Rust sees no secret, also when a service puts one into its answer. One exception: the engine
+  // logs in to the media relay itself, so the short-lived relay password of a call goes through.
+  const relayGrant = args.url === "https://edge.skype.com/trap/tokens";
   const stripPersonalSecrets = (value) => {
     if (Array.isArray(value)) return value.map(stripPersonalSecrets);
     if (!value || typeof value !== "object") return value;
     const out = {};
     for (const key of Object.keys(value)) {
-      if (/^(password|skypeToken|skypetoken|cookie|access_token|secret)$/i.test(key)) continue;
+      if (/^(password|skypeToken|skypetoken|cookie|access_token|secret)$/i.test(key)) {
+        if (!(relayGrant && key === "password")) continue;
+      }
       out[key] = stripPersonalSecrets(value[key]);
     }
     return out;

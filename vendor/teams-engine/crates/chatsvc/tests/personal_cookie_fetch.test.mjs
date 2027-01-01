@@ -189,6 +189,20 @@ test('a secret inside an answer never reaches Rust', async () => {
   assert.deepEqual(result.body, {chats: [{id: 'a', deep: {name: 'Ada'}}]});
 });
 
+test('the relay grant of a call keeps its password, every other answer loses it', async () => {
+  const grant = () => Response.json(
+    {tokens: [{realm: 'r', username: 'u', password: 'p', secret: 's'}], expires: 60});
+  const body = async (url) => (await run({url}, grant)).result.body;
+  assert.deepEqual(await body('https://edge.skype.com/trap/tokens'),
+    {tokens: [{realm: 'r', username: 'u', password: 'p'}], expires: 60});
+  for (const url of [
+    'https://edge.skype.com/trap/tokens/other',
+    'https://teams.live.com/api/csa/x?a=https://edge.skype.com/trap/tokens',
+  ]) {
+    assert.deepEqual(await body(url), {tokens: [{realm: 'r', username: 'u'}], expires: 60}, url);
+  }
+});
+
 test('a picture without a stated limit stops at five megabytes', async () => {
   const big = () => new Response(new Uint8Array(5 * 1024 * 1024 + 1));
   const {result} = await run({url: OBJECT, binary: true, authMode: 'skype_token'}, big);

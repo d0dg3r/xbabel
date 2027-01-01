@@ -630,7 +630,8 @@ pub(super) async fn prepare(
     let mut incoming_notification_chat: Option<(Option<String>, Option<String>)> = None;
     let conversation = match (spec, incoming_media) {
         (Some(spec), None) => {
-            let direct_invite = spec.target().is_one_to_one() && !options.concurrent;
+            let direct_invite =
+                spec.target().is_one_to_one(inner.config.personal) && !options.concurrent;
             let offer_started = Instant::now();
             let media = on_heap(|| {
                 control.until_hangup(create_offer(
@@ -666,6 +667,7 @@ pub(super) async fn prepare(
                 target: &target,
                 modalities: &media.modalities,
                 direct: !options.concurrent,
+                personal: inner.config.personal,
             };
             let threadless = invitation.is_direct();
             let conversation = match &target {
