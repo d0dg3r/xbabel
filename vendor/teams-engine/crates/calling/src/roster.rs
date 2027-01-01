@@ -303,6 +303,21 @@ pub struct Roster {
     pub lobby_count: u32,
 }
 
+/// What kind of participant an MRI names, for the call report: never the id itself.
+fn peer_kind(mri: &str) -> &'static str {
+    if mri.starts_with("8:orgid:") {
+        "work"
+    } else if mri.starts_with("8:") {
+        "personal"
+    } else if mri.starts_with(BOT_PREFIX) {
+        "bot"
+    } else if mri.starts_with("4:") {
+        "phone"
+    } else {
+        "other"
+    }
+}
+
 impl Roster {
     pub fn for_self(own_mri: impl Into<String>) -> Self {
         Self {
@@ -814,7 +829,7 @@ impl Roster {
     }
 
     /// Mute, lobby and stream directions per member for the call report: own entry
-    /// first, the others by position. No names, MRIs or source ids. With more than
+    /// first, the others by position. No names, MRIs or source ids, only the kind of a peer. With more than
     /// `DIAGNOSTIC_PEERS` peers only the own entry and aggregate counts are written.
     pub fn diagnostic_summary(&self, own_mri: &str) -> String {
         let peers = self
@@ -832,7 +847,7 @@ impl Roster {
                 "self".to_owned()
             } else if detailed {
                 position += 1;
-                format!("peer {position}")
+                format!("peer {position} {}", peer_kind(&member.mri))
             } else {
                 muted_peers += usize::from(member.muted);
                 continue;
@@ -2159,7 +2174,7 @@ mod tests {
         assert_eq!(
             summary,
             "self: muted=false server_muted=false lobby=false streams=[audio sendrecv, video sendonly, applicationsharing-video recvonly]; \
-             peer 1: muted=true server_muted=false lobby=false streams=[audio sendrecv, video inactive, applicationsharing-video sendrecv]"
+             peer 1 work: muted=true server_muted=false lobby=false streams=[audio sendrecv, video inactive, applicationsharing-video sendrecv]"
         );
         for private in ["orgid", "Me", "Ana", "201", "250", "301", "311"] {
             assert!(!summary.contains(private), "{private} in {summary}");
@@ -2200,7 +2215,7 @@ mod tests {
         let summary = roster_with_peers(3, false).diagnostic_summary("8:orgid:me");
         assert!(summary.starts_with("self: "), "{summary}");
         assert_eq!(summary.matches("peer ").count(), 3, "{summary}");
-        assert!(summary.contains("peer 3: muted=false"), "{summary}");
+        assert!(summary.contains("peer 3 work: muted=false"), "{summary}");
         assert!(!summary.contains("peers"), "{summary}");
     }
 
@@ -3233,6 +3248,20 @@ mod tests {
         for (version, bag) in [(5, named("Ana")), (6, named("")), (7, json!({}))] {
             roster.apply(&ana(version, bag));
             assert_eq!(roster.entries()[0].renamed, None);
+        }
+    }
+
+    #[test]
+    fn the_call_report_names_the_kind_of_a_peer_and_never_its_id() {
+        for (mri, kind) in [
+            ("8:orgid:ada-id", "work"),
+            ("8:live:ada-id", "personal"),
+            ("8:ada-id", "personal"),
+            ("28:orgid:ada-id", "bot"),
+            ("4:+4930ada-id", "phone"),
+            ("48:ada-id", "other"),
+        ] {
+            assert_eq!(peer_kind(mri), kind, "{mri}");
         }
     }
 }

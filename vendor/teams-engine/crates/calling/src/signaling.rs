@@ -399,11 +399,13 @@ pub struct Invitation<'a> {
     pub target: &'a InviteTarget,
     pub modalities: &'a [String],
     pub direct: bool,
+    /// The caller is a personal account.
+    pub personal: bool,
 }
 
 impl Invitation<'_> {
     pub fn is_direct(&self) -> bool {
-        self.direct && self.target.is_one_to_one()
+        self.direct && self.target.is_one_to_one(self.personal)
     }
 }
 
@@ -1532,11 +1534,14 @@ pub fn one_to_one_thread(own_object_id: &str, peer_mri: &str) -> Option<String> 
 }
 
 impl InviteTarget {
-    pub fn is_one_to_one(&self) -> bool {
+    /// A personal account calls one person one to one in any chat: a 1:1 it created has an
+    /// id like a group's. For a work account the id tells the two apart.
+    pub fn is_one_to_one(&self, personal: bool) -> bool {
         match self {
             InviteTarget::People { callees, thread_id } => {
                 callees.len() == 1
-                    && (thread_id.ends_with(ONE_TO_ONE_THREAD_SUFFIX)
+                    && (personal
+                        || thread_id.ends_with(ONE_TO_ONE_THREAD_SUFFIX)
                         || thread_id.starts_with("19:uni01_"))
             }
             InviteTarget::Echo | InviteTarget::Meeting(_) => false,
@@ -2429,6 +2434,7 @@ mod tests {
             target,
             modalities: &["Audio".to_owned()],
             direct: true,
+            personal: false,
         })
     }
 
@@ -2611,6 +2617,39 @@ mod tests {
     }
 
     #[test]
+    fn a_personal_call_to_one_person_is_one_to_one_in_a_chat_with_any_id() {
+        let from = from();
+        let callbacks = callbacks();
+        let target = InviteTarget::People {
+            callees: vec![callee("8:orgid:b", "Bea")],
+            thread_id: "19:IXh-K0IX_new1@thread.v2".into(),
+        };
+        let modalities = vec!["Audio".to_owned()];
+        let body = |personal| {
+            epconv_body(&Invitation {
+                from: &from,
+                offer_sdp: "v=0\r\n",
+                media_leg_id: "AB",
+                callbacks: &callbacks,
+                target: &target,
+                modalities: &modalities,
+                direct: true,
+                personal,
+            })
+        };
+        let own = body(true);
+        assert_eq!(own["groupChat"], Value::Null);
+        let media = &own["callInvitation"]["mediaContent"];
+        assert_eq!(media["requiredFeatures"], "nonByPass");
+        assert!(media.get("mediaDescriptions").is_none());
+        // A work account names such a chat: there the id tells a group from a 1:1.
+        assert_eq!(
+            body(false)["groupChat"]["threadId"],
+            "19:IXh-K0IX_new1@thread.v2"
+        );
+    }
+
+    #[test]
     fn a_one_to_one_call_that_may_not_go_direct_keeps_the_chat_thread() {
         let from = from();
         let callbacks = callbacks();
@@ -2627,6 +2666,7 @@ mod tests {
             target: &target,
             modalities: &modalities,
             direct: false,
+            personal: false,
         });
         assert_eq!(body["groupChat"]["threadId"], "19:a_b@unq.gbl.spaces");
         assert!(body["callInvitation"]["mediaContent"]["mediaDescriptions"].is_object());
@@ -3121,6 +3161,7 @@ mod tests {
             target: &target,
             modalities: &modalities,
             direct: true,
+            personal: false,
         });
         assert_eq!(
             body["callInvitation"]["callModalities"],
