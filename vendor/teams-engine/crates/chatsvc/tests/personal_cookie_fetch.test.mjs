@@ -20,6 +20,7 @@ async function run(args, answer = () => new Response('hello')) {
   const entries = [
     token('https://auth.fl.teams.microsoft.com/.default', 'auth-bearer'),
     token('https://mtsvc.fl.teams.microsoft.com/.default', 'mt-bearer'),
+    token('https://groupssvc.fl.teams.microsoft.com/.default', 'groups-bearer'),
   ];
   const localStorage = {
     length: entries.length, key: (index) => String(index), getItem: (index) => entries[index],
@@ -192,4 +193,20 @@ test('a picture without a stated limit stops at five megabytes', async () => {
   const big = () => new Response(new Uint8Array(5 * 1024 * 1024 + 1));
   const {result} = await run({url: OBJECT, binary: true, authMode: 'skype_token'}, big);
   assert.equal(result.status, 413);
+});
+
+test('a created chat brings its id from the Location header', async () => {
+  const url = 'https://teams.live.com/api/groups/v1/threads';
+  const location = 'https://msgapi.teams.live.com/v1/threads/19%3Auni01_new%40thread.v2';
+  for (const body of [null, '{}']) {
+    const {result, request} = await run({url, method: 'POST', body: {members: []}},
+      () => new Response(body, {status: 201, headers: {Location: location}}));
+    assert.equal(result.status, 201);
+    assert.deepEqual(result.body, {location});
+    assert.equal(request.headers.Authorization, 'Bearer groups-bearer');
+    assert.equal(request.headers['X-Skypetoken'], 'skype-secret');
+  }
+  const message = await run({url: 'https://teams.live.com/api/chatsvc/consumer/v1/threads/19%3Aa/messages', method: 'POST', body: {}},
+    () => new Response('{"OriginalArrivalTime":1}', {status: 201, headers: {Location: location}}));
+  assert.deepEqual(message.result.body, {OriginalArrivalTime: 1});
 });

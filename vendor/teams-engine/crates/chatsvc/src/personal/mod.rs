@@ -16,6 +16,7 @@ pub mod people;
 pub mod presence;
 mod protocol;
 pub mod read_horizon;
+mod threads;
 
 pub use chat::{
     ChatParityStage, MessagesPage, PersonalMessages, chat_ids_from_updates, delete_message,
@@ -48,3 +49,4 @@ pub use presence::{
 };
 pub use protocol::{PersonalError, PersonalOperation, PersonalProtocol, Result};
 pub use read_horizon::set_read_horizon;
+pub use threads::{create_one_to_one, create_one_to_one_request};

@@ -36,6 +36,8 @@ pub(in crate::controller) struct StatusErrorOrigin {
     pub(in crate::controller) session: Option<(AccountId, String)>,
     /// The raw text of the last link that did not open.
     link: Option<String>,
+    /// The raw text of the last **DirectoryPerson** whose **Conversation** did not open.
+    pub(super) opening: Option<String>,
     /// The raw text the log saw last, so a steady error is written once, not every tick.
     logged: Option<String>,
     /// The raw **Account** card errors the log saw last, sorted by **Account**.

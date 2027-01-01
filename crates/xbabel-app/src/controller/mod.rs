@@ -304,6 +304,8 @@ pub struct HubController {
     older_pages_complete: HashSet<AccountId>,
     /// Conversation ids on the newest page of each Account. A later newest page drops the ones that left.
     newest_page_ids: HashMap<AccountId, HashSet<String>>,
+    /// 1:1s opened from a **DirectoryPerson** that no list named yet. They stay until one does.
+    opened_unlisted: HashSet<(AccountId, String)>,
     /// Tick at which each Account's finished archive is next checked against a fresh walk.
     archive_recheck_due: HashMap<AccountId, u64>,
     /// One-second ticks that asked for the Conversation list since boot.
@@ -824,6 +826,7 @@ impl HubController {
             older_pages_pending: HashSet::new(),
             older_pages_complete,
             newest_page_ids: HashMap::new(),
+            opened_unlisted: HashSet::new(),
             archive_recheck_due: HashMap::new(),
             list_ticks: 0,
             archive_seen: HashMap::new(),

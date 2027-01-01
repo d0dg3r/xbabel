@@ -15,6 +15,10 @@ pub const CHATSVC_USER_PROPERTIES: &str =
 /// Chatsvc base for personal thread rosters (`consumer` region).
 pub const CHATSVC_THREADS: &str = "https://teams.live.com/api/chatsvc/consumer/v1/threads";
 
+/// Creates a chat (`groupsServiceV2` of the account's authz answer; proven live). Chatsvc itself
+/// refuses a new 1:1 of a personal account: «Consumer users disallowed on uniquerosterthread».
+pub const GROUPS_CREATE: &str = "https://teams.live.com/api/groups/v1/threads";
+
 const CHATSVC_VIEW: &str = "view=msnp24Equivalent";
 
 /// Conversation folders / Favorites (CSA v1 on `teams.live.com`, no region segment).

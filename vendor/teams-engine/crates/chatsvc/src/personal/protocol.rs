@@ -9,6 +9,7 @@ pub enum PersonalOperation {
     ReadMessages,
     SendMessage,
     SearchPeople,
+    CreateChat,
     EditMessage,
     DeleteMessage,
     React,
@@ -30,6 +31,7 @@ impl PersonalOperation {
             Self::ReadMessages => "read_messages",
             Self::SendMessage => "send_message",
             Self::SearchPeople => "search_people",
+            Self::CreateChat => "create_chat",
             Self::EditMessage => "edit_message",
             Self::DeleteMessage => "delete_message",
             Self::React => "react",
@@ -53,6 +55,7 @@ impl PersonalOperation {
                 | Self::ReadMessages
                 | Self::SendMessage
                 | Self::SearchPeople
+                | Self::CreateChat
                 | Self::EditMessage
                 | Self::DeleteMessage
                 | Self::React
@@ -129,6 +132,7 @@ mod tests {
             PersonalOperation::ReadMessages,
             PersonalOperation::SendMessage,
             PersonalOperation::SearchPeople,
+            PersonalOperation::CreateChat,
             PersonalOperation::EditMessage,
             PersonalOperation::DeleteMessage,
             PersonalOperation::React,
