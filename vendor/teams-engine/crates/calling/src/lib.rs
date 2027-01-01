@@ -93,6 +93,7 @@ pub mod sound_capture;
 pub mod standout;
 pub mod state;
 pub mod timeline;
+pub mod together;
 pub mod transcript_tap;
 pub mod transfer;
 pub mod trouter_events;

@@ -95,6 +95,36 @@ fn a_call_says_what_teams_says() {
 }
 
 #[test]
+fn together_mode_for_everyone_matches_teams() {
+    let me = Participant {
+        mri: "8:orgid:me".into(),
+        display_name: "Ada".into(),
+        endpoint_id: "endpoint".into(),
+        participant_id: "participant".into(),
+        language_id: "en-us".into(),
+    };
+    check(
+        "together mode for everyone",
+        organizer::together_for_all_body(me.wire(), 4, &me.mri),
+    );
+}
+
+#[test]
+fn stopping_together_mode_for_everyone_matches_teams() {
+    let me = Participant {
+        mri: "8:orgid:me".into(),
+        display_name: "Ada".into(),
+        endpoint_id: "endpoint".into(),
+        participant_id: "participant".into(),
+        language_id: "en-us".into(),
+    };
+    check(
+        "stop together mode for everyone",
+        signaling::stop_together_for_all_body(me.wire(), 4),
+    );
+}
+
+#[test]
 fn facilitator_meeting_option_write_matches_teams() {
     let before = MeetingOptions::from_response(&json!({"options": [
         {"name": "AutoAdmittedUsers", "type": "List", "currentValue": "EveryoneInCompany"},

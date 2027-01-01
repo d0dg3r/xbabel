@@ -38,6 +38,9 @@ mod share_takeover;
 mod signaling_loop;
 mod stats;
 mod teardown;
+#[cfg(test)]
+#[path = "tests/together_drive.rs"]
+mod together_drive;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -125,6 +128,7 @@ use crate::notices::{
     REMOVE_PARTICIPANT_FAILED_NOTICE, RESUME_FAILED_NOTICE, SHARE_QUEUED_NOTICE,
     SHARE_REFUSED_NOTICE, SHARE_STOPPED_GROUP_CALL_NOTICE, SHARING_START_NOTICE,
     SPEAKING_WHILE_MUTED_NOTICE, SPOTLIGHT_FAILED_NOTICE, STOP_SPOTLIGHT_FAILED_NOTICE,
+    STOP_TOGETHER_FOR_ALL_FAILED_NOTICE, TOGETHER_FOR_ALL_FAILED_NOTICE,
     TRANSFER_CALL_FAILED_NOTICE, TRANSFER_FAILED_NOTICE, TRANSFER_NOT_ALLOWED_NOTICE,
     TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE, WHITEBOARD_OPEN_FAILED_NOTICE,
     WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
@@ -154,6 +158,10 @@ use crate::signaling::{
 use crate::software_audio::{SoftwareAudio, SoftwareAudioPlan};
 use crate::state::{CallSignal, CallState};
 use crate::timeline::{Timeline, TimelineEntry};
+use crate::together::TogetherNews;
+use crate::together::{
+    TOGETHER_BOT_MRI, TOGETHER_DATA_ID, parse_together_message, scene_choice_frame,
+};
 use crate::transfer::{Replacement, TransferEvent, TransferTarget};
 use crate::trouter_events::{
     CallEnd, CallEvent, CallbackLinks, ProgressStatus, callback_tag, classify, decode_body,

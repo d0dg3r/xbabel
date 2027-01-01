@@ -10,6 +10,7 @@ const NEXT_LEG: &str = "https://teams.microsoft.com/successor";
 const NEW_CONTROL: &str = "https://teams.microsoft.com/new-control";
 const NOTIFY: &str = "https://teams.microsoft.com/notify";
 const PUBLISH: &str = "https://teams.microsoft.com/publish";
+const REMOVE: &str = "https://teams.microsoft.com/remove";
 const ENDPOINT_STATE: &str = "https://teams.microsoft.com/endpoint-state";
 const OFFER: &str = "https://teams.microsoft.com/offer";
 const LEAVE: &str = "https://teams.microsoft.com/leave";
@@ -170,7 +171,7 @@ impl Transport for MeetingTab {
                     } else if script.contains("/epconv") {
                         json!({
                             "conversationController":"https://teams.microsoft.com/join",
-                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH,"leave":LEAVE},
+                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH,"removeState":REMOVE,"leave":LEAVE},
                             "meetingDetails":meeting_details,
                             "roster":{"sequenceNumber":1,"participants":present}
                         })

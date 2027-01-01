@@ -804,6 +804,16 @@ impl Signaling {
             .await
     }
 
+    pub async fn stop_together_for_all(
+        &self,
+        conversation: &Conversation,
+        from: &Participant,
+    ) -> Result<()> {
+        let body = stop_together_for_all_body(from.wire(), self.next_state_sequence());
+        self.post_json("POST removeState", conversation.link("removeState")?, body)
+            .await
+    }
+
     pub async fn lower_all_hands(
         &self,
         conversation: &Conversation,
@@ -974,6 +984,23 @@ impl Signaling {
             "POST mute (all)",
             Method::Post,
             conversation.link("mute")?,
+            Some(body),
+        )
+        .await
+        .map(|response| response.status)
+    }
+
+    pub async fn together_for_all(
+        &self,
+        conversation: &Conversation,
+        from: &Participant,
+    ) -> Result<u16> {
+        let sequence = self.next_state_sequence();
+        let body = organizer::together_for_all_body(from.wire(), sequence, &from.mri);
+        self.send(
+            "POST publishState (together mode)",
+            Method::Post,
+            conversation.link("publishState")?,
             Some(body),
         )
         .await
@@ -1951,6 +1978,10 @@ pub fn remove_states_body(from: Value, sequence_number: u32, state_ids: &[String
 
 pub fn remove_all_hands_body(from: Value, sequence_number: u32) -> Value {
     json!({"from": from, "sequenceNumber": sequence_number, "scope": "all", "stateType": RAISE_HANDS})
+}
+
+pub fn stop_together_for_all_body(from: Value, sequence_number: u32) -> Value {
+    json!({"from": from, "sequenceNumber": sequence_number, "scope": "all", "stateType": crate::together::TOGETHER_STATE})
 }
 
 /// Accepts a non-empty, non-zero channel post message id.
