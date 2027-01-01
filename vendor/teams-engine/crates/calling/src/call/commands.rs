@@ -37,6 +37,29 @@ pub(super) async fn hangup_call(
     DriveStep::Stop
 }
 
+fn tell_together_bot(s: &mut DriveState, message: &serde_json::Value) -> bool {
+    let bot = s.roster.together_bot().and_then(|bot| bot.data_source);
+    let (Some(bot), Some(channel)) = (bot, &s.current.data_channel) else {
+        return false;
+    };
+    let sequence = s.together_messages as u16;
+    s.together_messages += 1;
+    let bytes = packetize(
+        TOGETHER_DATA_ID,
+        sequence,
+        bot,
+        message.to_string().as_bytes(),
+    );
+    channel.send(&bytes, true).is_ok()
+}
+
+pub(super) fn ask_for_seats(s: &mut DriveState) {
+    let now = Instant::now().into_std();
+    if s.seat_plan.may_ask(now) && tell_together_bot(s, &seat_mapping_message()) {
+        s.seat_plan.note_asked(now);
+    }
+}
+
 pub(super) fn tell_mixer_share(s: &mut DriveState, timeline: &Timeline) {
     let replace_existing = s.share_takeover.should_replace(
         &s.roster,
@@ -1592,15 +1615,8 @@ pub(super) async fn on_command(
             control.send(CallUpdate::MeetingOptionsSaved(update));
         }
         Some(CallCommand::ChooseTogetherScene(url)) => {
-            let bot = s.roster.together_bot().and_then(|bot| bot.data_source);
-            s.together_messages += 1;
-            let sent = match (
-                scene_choice_frame(&url, s.together_messages, bot),
-                &s.current.data_channel,
-            ) {
-                (Some(bytes), Some(channel)) => channel.send(&bytes, true).is_ok(),
-                _ => false,
-            };
+            let message = select_scene_message(&url, s.together_messages + 1);
+            let sent = tell_together_bot(s, &message);
             timeline.record("together mode scene", format!("sent {sent}"));
             if !sent {
                 control.send(CallUpdate::TogetherScene(TogetherNews::SceneRefused));
@@ -1899,8 +1915,14 @@ pub(super) async fn on_command(
             control.send(CallUpdate::IncomingVideo(enabled));
         }
         Some(CallCommand::SetVideoWants(wants)) => {
+            let sees_scene = wants
+                .iter()
+                .any(|want| [TOGETHER_BOT_MRI, TOGETHER_PANORAMA].contains(&want.mri.as_str()));
             if s.video.set_wants(wants) {
                 send_receive_change(control, s.video.reselect(&s.roster));
+            }
+            if sees_scene && s.seat_plan.is_empty() {
+                ask_for_seats(s);
             }
         }
         Some(CallCommand::SetShareMotion(on)) => s.local_video.set_motion(on),

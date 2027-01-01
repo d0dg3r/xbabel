@@ -93,7 +93,7 @@ use crate::captions::{
     parse_caption_message, parse_language_detections,
 };
 use crate::control::{CallCommand, CallControl, CallUpdate, Progress};
-use crate::data_channel::Depacketizer;
+use crate::data_channel::{Depacketizer, packetize};
 use crate::device_watch::{self, Debounce};
 use crate::devices::{self, AppliedDevice, AudioDevice, DeviceChoice, Flow, Reselect};
 use crate::diagnostics::{CallDiagnostics, StatsSample};
@@ -160,7 +160,8 @@ use crate::state::{CallSignal, CallState};
 use crate::timeline::{Timeline, TimelineEntry};
 use crate::together::TogetherNews;
 use crate::together::{
-    TOGETHER_BOT_MRI, TOGETHER_DATA_ID, parse_together_message, scene_choice_frame,
+    SeatChange, TOGETHER_BOT_MRI, TOGETHER_DATA_ID, TOGETHER_PANORAMA, parse_together_message,
+    seat_mapping_message, select_scene_message,
 };
 use crate::transfer::{Replacement, TransferEvent, TransferTarget};
 use crate::trouter_events::{
