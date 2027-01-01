@@ -31,10 +31,10 @@ The engine keeps the seat plan, asks the together bot for it, and knows when the
 
 ## Meeting display name (`543e83b8`)
 
-The engine can change the name this meeting shows for you, and it keeps a name somebody changed until they take it back. The **Hub** **Call** has no rename control, and the tiles still show the account name.
+The engine can change the name this meeting shows for you, and it keeps a name somebody changed until they take it back. The **Hub** **Call** has no rename control, and the tiles still show the **Participant** name from before that change.
 
 - [ ] In a Teams Org meeting **Call**, the **Hub** has no control to change the name this meeting shows. Write that down as follow-up.
-- [ ] If someone changes their name for that meeting in Teams, the **Hub** tiles still show the account name. Write that down as follow-up.
+- [ ] If someone changes their name for that meeting in Teams, the **Hub** tiles still show the **Participant** name from before that change. Write that down as follow-up.
 - [ ] The names on a **Call** that nobody renamed still show as before.
 
 ## After the check

@@ -17,4 +17,4 @@ Four adapted takes from upstream library `main` after `UPSTREAM_CURSOR` (`fd0781
 
 ## Follow-up Hub surfaces
 
-The **Hub** meeting options have no Facilitator toggle. The **Call** has no together-mode view, no seat plan, and no wide picture. The **Call** has no control to change the name this meeting shows, and the tiles still use the account name. Those surfaces stay follow-up.
+The **Hub** meeting options have no Facilitator toggle. The **Call** has no together-mode view, no seat plan, and no wide picture. The **Call** has no control to change the name this meeting shows, and the tiles still use the **Participant** name from before that change. Those surfaces stay follow-up.
