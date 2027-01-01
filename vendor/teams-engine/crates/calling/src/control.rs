@@ -84,6 +84,8 @@ pub enum CallCommand {
         mri: String,
     },
     MuteAll,
+    /// The name this meeting shows for you. Empty brings the own one back.
+    RenameSelf(String),
     Spotlight {
         mri: String,
     },

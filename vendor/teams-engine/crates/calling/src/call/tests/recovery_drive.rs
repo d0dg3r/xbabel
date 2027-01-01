@@ -14,6 +14,7 @@ const REMOVE: &str = "https://teams.microsoft.com/remove";
 const ENDPOINT_STATE: &str = "https://teams.microsoft.com/endpoint-state";
 const OFFER: &str = "https://teams.microsoft.com/offer";
 const LEAVE: &str = "https://teams.microsoft.com/leave";
+const RENAME: &str = "https://teams.microsoft.com/rename";
 const CONTENT_SHARE: &str = "https://teams.microsoft.com/content-share";
 
 struct GatedMd {
@@ -57,6 +58,14 @@ impl MeetingTab {
             meeting_details,
             ..Default::default()
         }
+    }
+
+    /// Whether the call asked the meeting to show this name for the user.
+    pub(super) fn heard_rename(&self, name: &str) -> bool {
+        let requests = self.requests.lock().unwrap();
+        requests
+            .iter()
+            .any(|request| request.contains(RENAME) && request.contains(name))
     }
 
     /// Whether the call told Teams that the microphone is on. It tells Teams in the background.
@@ -171,7 +180,7 @@ impl Transport for MeetingTab {
                     } else if script.contains("/epconv") {
                         json!({
                             "conversationController":"https://teams.microsoft.com/join",
-                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH,"removeState":REMOVE,"leave":LEAVE},
+                            "links":{"notificationLinks":NOTIFY,"updateEndpointState":ENDPOINT_STATE,"publishState":PUBLISH,"removeState":REMOVE,"leave":LEAVE,"updateParticipantProperties":RENAME},
                             "meetingDetails":meeting_details,
                             "roster":{"sequenceNumber":1,"participants":present}
                         })
