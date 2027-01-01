@@ -111,12 +111,12 @@ Linux today, macOS follows. xbabel is developed on Arch Linux. Releases have an 
 Each release on GitHub has an Arch package and a `SHA256SUMS` file. Download both, check the sum, then install:
 
 ```bash
-gh release download v0.1.0 --repo d0dg3r/xbabel --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
+gh release download v0.2.0 --repo d0dg3r/xbabel --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
 sha256sum -c SHA256SUMS
-sudo pacman -U xbabel-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U xbabel-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
-Replace `0.1.0` with the release you want. Downloading the two files from the Releases page in a browser works the same way. Start the **Hub** with `xbabel` or from your application menu.
+Replace `0.2.0` with the release you want. Downloading the two files from the Releases page in a browser works the same way. Start the **Hub** with `xbabel` or from your application menu.
 
 For the **MeetingStage** and the Teams **Session**s, a Chromium-based browser must be installed: Chromium, Google Chrome, Brave, Microsoft Edge or Vivaldi (looked for in that order under `/usr/bin`).
 
@@ -142,7 +142,7 @@ You need a Rust toolchain for edition 2024 (Rust 1.85 or newer) and the system l
 sudo pacman -S --needed rust clang cmake pkgconf git \
   libxkbcommon libxkbcommon-x11 wayland vulkan-icd-loader \
   libx11 libxcb libxext libxfixes libxdamage libxrandr libxcomposite \
-  libdrm mesa libva fontconfig freetype2 openssl alsa-lib dbus glib2 zstd libpipewire
+  libdrm mesa libva fontconfig freetype2 openssl alsa-lib libpulse dbus glib2 zstd libpipewire
 
 cargo run --release -p xbabel-app
 ```

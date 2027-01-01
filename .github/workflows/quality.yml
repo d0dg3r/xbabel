@@ -83,7 +83,7 @@ jobs:
             libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxfixes-dev \
             libxdamage-dev libxrandr-dev libxcomposite-dev \
             libdrm-dev libgbm-dev libva-dev \
-            libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev \
+            libfontconfig-dev libfreetype-dev libssl-dev libasound2-dev libpulse-dev \
             libdbus-1-dev libglib2.0-dev libzstd-dev libpipewire-0.3-dev
 
       - name: Install Rust toolchain
@@ -98,6 +98,19 @@ jobs:
           shared-key: ${{ inputs.full && 'full' || 'fast' }}
           # PRs lesen den Cache von main. Eigene PR-Caches verdrängen ihn aus dem 10-GB-Limit.
           save-if: ${{ github.event_name != 'pull_request' }}
+
+      # --- Soundserver ohne Gerät: ein Test der Engine öffnet den Ton des Computers über
+      #     libpulse, und auf dem Runner läuft keiner. Nur das volle Gate fährt Tests ---
+      - name: Start a sound server without a device
+        if: ${{ inputs.full }}
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          socket="$RUNNER_TEMP/pulse.sock"
+          pulseaudio -n --daemonize=yes --exit-idle-time=-1 \
+            --load="module-null-sink sink_name=ci" \
+            --load="module-native-protocol-unix auth-anonymous=1 socket=$socket"
+          echo "PULSE_SERVER=unix:$socket" >>"$GITHUB_ENV"
+          PULSE_SERVER="unix:$socket" pactl info
 
       - name: Quality gate
         run: ./scripts/quality-gate.sh ${{ !inputs.full && '--fast' || '' }}
