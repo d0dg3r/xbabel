@@ -407,6 +407,8 @@ impl HubController {
                 } else {
                     self.cached_conversations.push(conversation.clone());
                 }
+                self.opened_unlisted
+                    .insert((conversation.account_id.clone(), conversation.id.clone()));
                 self.conversation_participants
                     .insert(conversation.id.clone(), vec![participant.clone()]);
                 self.note_opening();
@@ -420,6 +422,7 @@ impl HubController {
                 Ok((conversation, participant))
             }
             Err(err) => {
+                self.status_error_origin.opening = Some(err.message.clone());
                 self.chat_error = Some(err.message.clone());
                 Err(err)
             }

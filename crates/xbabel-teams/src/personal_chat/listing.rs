@@ -83,12 +83,15 @@ async fn list_personal_conversation_listing<T: MessageTransport>(
         .and_then(Value::as_array)
         .map(|rows| rows.as_slice())
         .unwrap_or(&[]);
+    let own_mri = own_mri_from_csa_chats(rows);
+    // A row cannot always tell which member is the **Account**; another row can.
+    let signed_in_mri = own_mri.as_deref().unwrap_or(signed_in_mri);
     let mut conversations = summaries_from_csa_chats(rows, account_id, signed_in_mri);
     profiles::enrich_missing_titles(&transport, &mut conversations).await;
     Ok(PersonalConversationListing {
         conversations,
         last_message_epochs: last_message_epochs(rows).collect(),
-        own_mri: own_mri_from_csa_chats(rows),
+        own_mri,
         mentioned: Vec::new(),
     })
 }

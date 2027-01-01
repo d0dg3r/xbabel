@@ -126,7 +126,7 @@ pub fn create_one_to_one_request(region: &str, member_mris: &[String]) -> Reques
     )
 }
 
-fn created_thread_id(body: &Value) -> Option<String> {
+pub(crate) fn created_thread_id(body: &Value) -> Option<String> {
     if let Some(id) = body
         .get("id")
         .and_then(Value::as_str)

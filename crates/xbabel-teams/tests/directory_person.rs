@@ -14,7 +14,8 @@ use xbabel_teams::org_chat::{
     open_org_directory_person, resolve_org_search_identity, search_org_directory_people,
 };
 use xbabel_teams::personal_chat::{
-    open_personal_directory_person, search_personal_directory_people,
+    PersonalChatsvcPageFetchTransport, TeamsPersonalLibraryChat, open_personal_directory_person,
+    search_personal_directory_people,
 };
 
 struct Canned {
@@ -69,7 +70,7 @@ async fn personal_search_returns_directory_person_from_teams_live() {
 
     assert_eq!(hits.len(), 1);
     let hit = &hits[0];
-    assert_eq!(hit.id, "ada");
+    assert_eq!(hit.id, "8:live:ada");
     assert_eq!(hit.account_id, AccountId("teams-personal".into()));
     assert_eq!(hit.display_name, "Ada Lovelace");
     assert_eq!(hit.email.as_deref(), Some("ada@example.test"));
@@ -826,4 +827,158 @@ async fn org_identity_comes_from_the_teams_tenant_list_when_graph_is_not_granted
 
     assert_eq!(identity.user_id, "signed-in-guid");
     assert_eq!(identity.tenant_id, "tenant-id");
+}
+
+fn personal_provider(
+    runtime: &tokio::runtime::Runtime,
+    transport: SharedCanned,
+) -> TeamsPersonalLibraryChat {
+    TeamsPersonalLibraryChat::connected(AccountId("teams-personal".into()), Vec::new())
+        .with_my_user_id("8:live:me")
+        .with_live_page_fetch(
+            runtime.handle().clone(),
+            Arc::new(PersonalChatsvcPageFetchTransport::new(transport)),
+        )
+}
+
+fn federated_person() -> DirectoryPerson {
+    DirectoryPerson {
+        id: "8:orgid:ada-id".into(),
+        account_id: AccountId("teams-personal".into()),
+        display_name: "Ada Lovelace".into(),
+        email: Some("ada@contoso.example".into()),
+    }
+}
+
+fn chat_row(id: &str, members: &[&str]) -> Value {
+    let members: Vec<Value> = members.iter().map(|mri| json!({ "mri": mri })).collect();
+    json!({
+        "id": id, "threadType": "chat", "chatType": "chat", "isOneOnOne": false,
+        "hidden": true, "title": null, "creator": "8:live:me", "members": members,
+        "isLastMessageFromMe": false,
+    })
+}
+
+#[test]
+fn personal_open_creates_the_chat_at_teams_and_takes_its_id() {
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    // A group with the same person is no 1:1 with them.
+    let group = chat_row(
+        "19:group@thread.v2",
+        &["8:live:me", "8:orgid:ada-id", "8:live:bob"],
+    );
+    let other = json!({
+        "id": "19:uni01_bob@thread.v2", "isOneOnOne": true, "isLastMessageFromMe": true,
+        "lastMessage": { "from": "8:live:me" },
+        "members": [{ "mri": "8:live:me" }, { "mri": "8:live:bob" }],
+    });
+    let transport = SharedCanned::ok(vec![
+        json!({ "chats": [group, other] }),
+        json!({
+            "location": "https://msgapi.teams.live.com:444/v1/threads/19:new@thread.v2",
+            "value": { "threadId": "19:new@thread.v2" },
+        }),
+    ]);
+    let requests = Arc::clone(&transport.requests);
+    let mut provider = personal_provider(&runtime, transport);
+
+    let (conversation, participant) = provider
+        .open_directory_person(&federated_person())
+        .expect("Teams created the chat");
+
+    assert_eq!(conversation.id, "19:new@thread.v2");
+    assert_eq!(conversation.context, ContextKind::Personal);
+    assert_eq!(conversation.kind, ConversationKind::Direct);
+    assert_eq!(
+        conversation.direct_participant_id.as_deref(),
+        Some("ada-id")
+    );
+    assert_eq!(
+        conversation.direct_participant_email.as_deref(),
+        Some("ada@contoso.example")
+    );
+    assert_eq!(participant.id, "8:orgid:ada-id");
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests[1].url,
+        "https://teams.live.com/api/groups/v1/threads"
+    );
+    assert_eq!(
+        requests[1].body,
+        Some(json!({
+            "members": [
+                { "id": "8:live:me", "role": "Admin" },
+                { "id": "8:orgid:ada-id", "role": "Admin" },
+            ],
+            "properties": {
+                "threadType": "chat",
+                "chatFilesIndexId": 2,
+                "fixedRoster": true,
+                "uniquerosterthread": true,
+            },
+        }))
+    );
+}
+
+/// Teams does not mark the new chat as the only one, so a second opening must find the first.
+#[test]
+fn personal_open_takes_the_chat_that_is_already_there() {
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let pair = ["8:live:me", "8:orgid:ada-id"];
+    let made = chat_row("19:made@thread.v2", &pair);
+    let mut real = chat_row("19:uni01_ada@thread.v2", &pair);
+    real["isOneOnOne"] = json!(true);
+    // Some rows name only the other member.
+    let mut peer_only = chat_row("19:uni01_peer@thread.v2", &["8:orgid:ada-id"]);
+    peer_only["isOneOnOne"] = json!(true);
+    for (rows, expected) in [
+        (vec![made.clone()], "19:made@thread.v2"),
+        (vec![made, real], "19:uni01_ada@thread.v2"),
+        (vec![peer_only], "19:uni01_peer@thread.v2"),
+    ] {
+        let transport = SharedCanned::ok(vec![json!({ "chats": rows })]);
+        let requests = Arc::clone(&transport.requests);
+        let mut provider = personal_provider(&runtime, transport);
+
+        let (conversation, _) = provider
+            .open_directory_person(&federated_person())
+            .expect("the chat is there");
+
+        assert_eq!(conversation.id, expected);
+        assert_eq!(requests.lock().unwrap().len(), 1, "nothing is created");
+    }
+}
+
+#[test]
+fn personal_open_that_teams_refuses_is_an_error_and_invents_no_chat() {
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let transport = SharedCanned::with_status(403, json!({ "message": "refused" }));
+    transport.answers.lock().unwrap().push_front((
+        200,
+        json!({ "chats": [chat_row("19:bob@thread.v2", &["8:live:me", "8:live:bob"])] }),
+    ));
+    let mut provider = personal_provider(&runtime, transport);
+
+    provider
+        .open_directory_person(&federated_person())
+        .expect_err("a refused chat must not open");
+}
+
+#[test]
+fn personal_open_of_an_address_without_a_teams_account_asks_teams_nothing() {
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let transport = SharedCanned::ok(Vec::new());
+    let requests = Arc::clone(&transport.requests);
+    let mut provider = personal_provider(&runtime, transport);
+    let person = DirectoryPerson {
+        id: "nobody@example.test".into(),
+        ..federated_person()
+    };
+
+    provider
+        .open_directory_person(&person)
+        .expect_err("an address without an account has no chat");
+
+    assert!(requests.lock().unwrap().is_empty());
 }

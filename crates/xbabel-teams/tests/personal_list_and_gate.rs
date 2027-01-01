@@ -697,7 +697,7 @@ fn personal_library_chat_searches_directory_live_on_teams_live() {
         .expect("connected Personal provider must search live on teams.live.com");
 
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].id, "mia-id");
+    assert_eq!(hits[0].id, "8:live:mia-id");
     assert_eq!(hits[0].display_name, "Mia Keller");
     assert_eq!(hits[0].email.as_deref(), Some("mia@example.test"));
     let urls = requests.lock().unwrap();

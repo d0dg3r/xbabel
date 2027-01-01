@@ -716,6 +716,7 @@ impl HubController {
             self.presence_by_account
                 .insert(account_id.clone(), presence);
         }
+        self.forget_listed_openings(account_id, &list);
         let incoming_ids: HashSet<String> = list.iter().map(|chat| chat.id.clone()).collect();
         let previous = self
             .newest_page_ids
@@ -798,12 +799,18 @@ impl HubController {
             .filter(|chat| &chat.account_id == account_id)
             .cloned()
             .collect();
+        self.forget_listed_openings(account_id, &list);
+        let unlisted = &self.opened_unlisted;
+        let stays = |chat: &ConversationSummary| {
+            unlisted.contains(&(chat.account_id.clone(), chat.id.clone()))
+        };
         self.cached_conversations
-            .retain(|chat| &chat.account_id != account_id);
-        for gone in previous
+            .retain(|chat| &chat.account_id != account_id || stays(chat));
+        let gone: Vec<&ConversationSummary> = previous
             .iter()
-            .filter(|old| !list.iter().any(|chat| chat.id == old.id))
-        {
+            .filter(|old| !stays(old) && !list.iter().any(|chat| chat.id == old.id))
+            .collect();
+        for gone in gone {
             let written = self.store.delete_conversation(account_id, &gone.id);
             self.note_store_write("delete_conversation", written);
         }
@@ -835,10 +842,21 @@ impl HubController {
             account_id.clone(),
             self.cached_conversations
                 .iter()
-                .filter(|chat| &chat.account_id == account_id)
+                .filter(|chat| {
+                    &chat.account_id == account_id
+                        && !self
+                            .opened_unlisted
+                            .contains(&(account_id.clone(), chat.id.clone()))
+                })
                 .map(|chat| chat.id.clone())
                 .collect(),
         );
+    }
+
+    /// An opened 1:1 the list names now follows the list like every other row.
+    fn forget_listed_openings(&mut self, account_id: &AccountId, list: &[ConversationSummary]) {
+        self.opened_unlisted
+            .retain(|(account, id)| account != account_id || !list.iter().any(|c| &c.id == id));
     }
 
     pub(in super::super) fn replace_account_channels(

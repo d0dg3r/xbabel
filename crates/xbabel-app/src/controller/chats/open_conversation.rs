@@ -799,10 +799,11 @@ impl HubController {
 
     fn refresh_inbox(&mut self, local_hour: u8, start_background: bool) -> bool {
         self.last_stream_local_hour = Some(local_hour);
-        let presence_rejection = self
-            .chat_error
-            .clone()
-            .filter(|message| message.starts_with("presence choice rejected:\n"));
+        // The user's own refused action outlives the list that arrives a moment later.
+        let refused_action = self.chat_error.clone().filter(|message| {
+            message.starts_with("presence choice rejected:\n")
+                || self.status_error_origin.opening.as_ref() == Some(message)
+        });
         struct InboxSnapshot {
             account_id: AccountId,
             health: SessionHealth,
@@ -968,7 +969,7 @@ impl HubController {
             self.chat_error = first
                 .map(|(_, message)| message)
                 .or_else(|| self.teams_start_errors.values().next().cloned())
-                .or(presence_rejection);
+                .or(refused_action);
         }
         applied_background
     }

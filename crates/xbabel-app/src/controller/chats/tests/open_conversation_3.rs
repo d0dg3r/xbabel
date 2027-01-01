@@ -520,3 +520,93 @@ fn adaptive_card_summary_strips_mention_html_and_joins_rich_text_inlines() {
         ]
     );
 }
+
+/// The Personal list is read every few seconds and may be older than the chat just opened: that
+/// chat must stay until the list names it, then follow the list again.
+#[test]
+fn a_new_personal_chat_stays_while_the_list_does_not_name_it_yet() {
+    use xbabel_core::DirectoryPerson;
+    use xbabel_teams::personal_chat::TeamsPersonalLibraryChat;
+
+    let personal = AccountId("teams-personal".into());
+    let config = HubConfig {
+        accounts: vec![AccountConfig {
+            id: personal.clone(),
+            display_name: "Privat".into(),
+            provider: ProviderKind::TeamsPersonal,
+            context: ContextKind::Personal,
+        }],
+        ..HubConfig::default()
+    };
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(config, Box::new(store)).expect("boot");
+    let provider = TeamsPersonalLibraryChat::connected(personal.clone(), Vec::new());
+    let listing = provider.clone();
+    hub.attach_personal_library_chat(provider);
+    hub.set_section(HubSection::Chats);
+    let (created, _) = hub
+        .open_directory_person(&DirectoryPerson {
+            id: "8:orgid:ada".into(),
+            account_id: personal,
+            display_name: "Ada".into(),
+            email: None,
+        })
+        .expect("open");
+    // Teams names another chat in every list; only the new one is missing.
+    let bob = ConversationSummary {
+        id: "19:uni01_bob@thread.v2".into(),
+        title: "Bob".into(),
+        ..created.clone()
+    };
+    let shown = |hub: &HubController| {
+        hub.visible_conversations()
+            .iter()
+            .any(|chat| chat.id == created.id)
+    };
+
+    for _ in 0..2 {
+        listing.stage_background_listing(vec![bob.clone()]);
+        hub.apply_background_inbox_refresh(12);
+        assert!(shown(&hub));
+        assert_eq!(
+            hub.open_thread().map(|open| open.conversation_id.as_str()),
+            Some(created.id.as_str())
+        );
+    }
+
+    listing.stage_background_listing(vec![bob.clone(), created.clone()]);
+    hub.apply_background_inbox_refresh(12);
+    assert!(shown(&hub));
+    listing.stage_background_listing(vec![bob.clone()]);
+    hub.apply_background_inbox_refresh(12);
+    assert!(!shown(&hub), "the list named it once, so it decides again");
+}
+
+/// The list is read every few seconds; a refused opening must stay readable longer than that.
+#[test]
+fn a_refused_opening_stays_on_the_status_line_over_the_next_list() {
+    use super::blocking_fake::{BlockingFake, Calls, Gate};
+
+    let store = SqliteHubStore::open_in_memory().expect("store");
+    let mut hub = HubController::boot(HubConfig::default(), Box::new(store)).expect("boot");
+    let account = AccountId("teams-personal".into());
+    // The fake has no people to open, so every opening is refused.
+    hub.attach_chat_provider(Box::new(BlockingFake::new(
+        &account,
+        Gate::open(),
+        Calls::default(),
+    )));
+    hub.open_directory_person(&xbabel_core::DirectoryPerson {
+        id: "8:orgid:ada".into(),
+        account_id: account,
+        display_name: "Ada".into(),
+        email: None,
+    })
+    .expect_err("refused");
+    assert!(hub.open_thread().is_none());
+    let shown = hub.shown_status_error().expect("the refusal is shown");
+
+    hub.refresh_live_inbox();
+
+    assert_eq!(hub.shown_status_error(), Some(shown));
+}

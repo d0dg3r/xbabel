@@ -68,6 +68,7 @@ try {
   const BEARER_SCOPES = {
     "auth.fl": "https://auth.fl.teams.microsoft.com/teams.auth.readwrite",
     "mtsvc.fl": "https://mtsvc.fl.teams.microsoft.com/teams.mt.readwrite",
+    "groupssvc.fl": "https://groupssvc.fl.teams.microsoft.com/teams.readwrite",
     "personal.files": "https://my.microsoftpersonalcontent.com/v2/files.readwrite.all",
     "personal.graph": "https://graph.microsoft.com/files.readwrite",
   };
@@ -341,6 +342,14 @@ try {
       }
       headers.Authorization = "Bearer " + mtBearer;
     }
+    // The service that creates chats of a personal account has its own scope.
+    if (sameOrigin && /^https:\/\/teams\.live\.com\/api\/groups\//i.test(args.url || "")) {
+      const groupsBearer = await bearerFor("groupssvc.fl", currentIdentity);
+      if (!groupsBearer) {
+        return { error: { status: 0, body: "no groupssvc.fl.teams access token on the personal page" } };
+      }
+      headers.Authorization = "Bearer " + groupsBearer;
+    }
     const init = {
       method: args.method || "GET",
       credentials: sameOrigin ? "include" : "omit",
@@ -462,6 +471,12 @@ try {
       body = text ? JSON.parse(text) : null;
     } catch (error) {}
     body = stripPersonalSecrets(body);
+    // A created chat names its id only in the Location header.
+    const location = /\/api\/groups\/v1\/threads$/.test(args.url || "") && response.headers.get("Location");
+    if (location) {
+      if (body === null || body === "") body = { location };
+      else if (typeof body === "object" && body.location == null) body.location = location;
+    }
     return {
       status: response.status,
       retryAfter: response.headers.get("Retry-After"),

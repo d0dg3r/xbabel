@@ -8,7 +8,7 @@ use chatsvc::Result as ChatResult;
 use chatsvc::messages::MessageTransport;
 use serde_json::{Value, json};
 use session::{ApiResponse, Request};
-use xbabel_core::AccountId;
+use xbabel_core::{AccountId, ConversationKind};
 use xbabel_teams::personal_chat::list_personal_conversations;
 
 struct Canned {
@@ -139,4 +139,42 @@ async fn personal_list_keeps_read_hidden_directs_as_the_teams_web_client_does() 
             "19:uni01_quarantined@thread.v2"
         ]
     );
+}
+
+/// A 1:1 the New chat box created: Teams does not flag it `isOneOnOne`, and its last message is
+/// «members added», so only another row tells which member is the signed-in **Account**.
+#[tokio::test]
+async fn personal_list_shows_an_untitled_chat_of_two_as_direct() {
+    let row = |id: &str, title: Value, members: &[&str]| {
+        let members: Vec<Value> = members.iter().map(|mri| json!({ "mri": mri })).collect();
+        json!({
+            "id": id, "chatType": "chat", "threadType": "chat", "isOneOnOne": false,
+            "title": title, "members": members, "isLastMessageFromMe": false,
+            "lastMessage": { "from": id, "content": "" },
+        })
+    };
+    let pair = ["8:live:me", "8:orgid:ada"];
+    let transport = Canned {
+        answers: Mutex::new(
+            vec![json!({ "chats": [
+                row("19:made@thread.v2", Value::Null, &pair),
+                row("19:named@thread.v2", json!("Projekt"), &pair),
+                row("19:three@thread.v2", Value::Null, &["8:live:me", "8:orgid:ada", "8:live:bob"]),
+                {
+                    "id": "19:uni01_bob@thread.v2", "isOneOnOne": true, "title": "Bob",
+                    "isLastMessageFromMe": true, "lastMessage": { "from": "8:live:me" },
+                    "members": [{ "mri": "8:live:me" }, { "mri": "8:live:bob" }],
+                },
+            ] })]
+            .into(),
+        ),
+    };
+    let listed = list_personal_conversations(&transport, &AccountId("teams-personal".into()), "me")
+        .await
+        .expect("Personal list");
+
+    assert_eq!(listed[0].kind, ConversationKind::Direct);
+    assert_eq!(listed[0].direct_participant_id.as_deref(), Some("ada"));
+    assert_eq!(listed[1].kind, ConversationKind::Group);
+    assert_eq!(listed[2].kind, ConversationKind::Group);
 }

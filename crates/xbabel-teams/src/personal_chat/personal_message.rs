@@ -144,11 +144,7 @@ fn direct_participant_object_id(row: &Value, signed_in_mri: &str) -> Option<Stri
         if same_account_mri(mri, signed_in_mri) {
             return None;
         }
-        let id = if mri.starts_with("8:live:") {
-            mri.to_owned()
-        } else {
-            mri_object_id(mri).to_owned()
-        };
+        let id = participant_id(mri);
         (!id.is_empty()).then_some(id)
     })
 }
@@ -168,6 +164,15 @@ fn member_email(member: &Value) -> Option<String> {
 
 fn same_account_mri(member_mri: &str, signed_in_mri: &str) -> bool {
     member_mri == signed_in_mri || mri_object_id(member_mri) == mri_object_id(signed_in_mri)
+}
+
+/// How a Direct row names its **Participant**: a consumer by the full mri, others by the bare id.
+pub(super) fn participant_id(mri: &str) -> String {
+    if mri.starts_with("8:live:") {
+        mri.to_owned()
+    } else {
+        mri_object_id(mri).to_owned()
+    }
 }
 
 fn mri_object_id(mri: &str) -> &str {
@@ -206,6 +211,30 @@ fn signed_in_member_mri(row: &Value) -> Option<&str> {
     }
 }
 
+/// A 1:1 the New chat box of a personal account created is not flagged `isOneOnOne`.
+fn untitled_pair(row: &Value) -> bool {
+    let titled = row["title"].as_str().is_some_and(|t| !t.trim().is_empty());
+    !titled && row["members"].as_array().is_some_and(|all| all.len() == 2)
+}
+
+/// The Direct **Conversation** with this **Participant**; the one Teams itself flags as
+/// 1:1 goes first.
+pub(super) fn direct_chat_id_with(rows: &[Value], peer_mri: &str) -> Option<String> {
+    let with_peer = |row: &&Value| {
+        conversation_kind(row) == Some(ConversationKind::Direct)
+            && row["members"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(|member| member["mri"] == peer_mri))
+    };
+    let mut found = rows.iter().filter(with_peer);
+    let first = found.clone().next();
+    found
+        .find(|row| row["isOneOnOne"].as_bool() == Some(true))
+        .or(first)
+        .and_then(|row| row["id"].as_str())
+        .map(str::to_owned)
+}
+
 fn conversation_kind(row: &Value) -> Option<ConversationKind> {
     let id = row["id"].as_str().unwrap_or("");
     if matches!(row["threadType"].as_str(), Some("topic" | "space")) {
@@ -220,6 +249,7 @@ fn conversation_kind(row: &Value) -> Option<ConversationKind> {
     match row["chatType"].as_str() {
         Some("meeting") => Some(ConversationKind::MeetingChat),
         Some("oneOnOne") => Some(ConversationKind::Direct),
+        Some("chat") if untitled_pair(row) => Some(ConversationKind::Direct),
         _ => Some(ConversationKind::Group),
     }
 }
