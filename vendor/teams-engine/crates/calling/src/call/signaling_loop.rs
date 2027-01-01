@@ -1715,6 +1715,15 @@ pub(super) async fn on_callback(
                     timeline.record("roster", line);
                 }
                 control.send(CallUpdate::Roster(entries));
+                match s.roster.together_bot() {
+                    Some(bot) if !s.seat_plan.is_empty() => {
+                        control.send(CallUpdate::TogetherSeats(
+                            s.seat_plan.seats(bot.compositions),
+                        ));
+                    }
+                    None => s.seat_plan = crate::together::SeatPlan::default(),
+                    Some(_) => commands::ask_for_seats(s),
+                }
                 follow_roster_consent(s, live, control, timeline);
                 let own_server_muted = s
                     .roster
@@ -2176,6 +2185,12 @@ pub(super) async fn on_callback(
                 }
             }
         }
+        Ok(CallEvent::ParticipantPropertiesStatus(body)) => {
+            if rename_refused(&body) {
+                timeline.record("rename refused", "");
+                control.send(CallUpdate::Notice(RENAME_FAILED_NOTICE.into()));
+            }
+        }
         Ok(_) => {}
         Err(error) => {
             timeline.record("callback not understood", error.to_string());
@@ -2415,7 +2430,33 @@ pub(super) async fn on_peer_event(
             ));
         }
         PeerEvent::Data(frame) => {
-            if let Some(message) = s.depacketizer.push(&frame)
+            let message = s.depacketizer.push(&frame);
+            if let Some(message) = &message
+                && message.data_id == TOGETHER_DATA_ID
+            {
+                if let Some(news) = parse_together_message(&message.payload) {
+                    control.send(CallUpdate::TogetherScene(news));
+                }
+                match s.seat_plan.read(&message.payload) {
+                    SeatChange::Changed => {
+                        if let Some(bot) = s.roster.together_bot() {
+                            control.send(CallUpdate::TogetherSeats(
+                                s.seat_plan.seats(bot.compositions),
+                            ));
+                        }
+                    }
+                    SeatChange::Missed => {
+                        if let Some(bot) = s.roster.together_bot() {
+                            control.send(CallUpdate::TogetherSeats(
+                                s.seat_plan.seats(bot.compositions),
+                            ));
+                        }
+                        commands::ask_for_seats(s);
+                    }
+                    SeatChange::None => {}
+                }
+            }
+            if let Some(message) = message
                 && message.data_id == CAPTIONS_DATA_ID
             {
                 for entry in parse_caption_message(&message.payload) {

@@ -15,6 +15,7 @@ const RESTRICTIONS: &str = "AttendeeRestrictions";
 const MEETING_CHAT: &str = "AllowMeetingChat";
 const REACTIONS: &str = "AllowTeamsMeetingReactions";
 const AUTO_RECORD: &str = "AutoRecordAndTranscribeMode";
+const FACILITATOR: &str = "IsGroupCopilotEnabled";
 const RECORD_ON: &str = "AutoRecordingAndTranscription";
 const RECORD_OFF: &str = "Off";
 const LIST: &str = "List";
@@ -55,6 +56,7 @@ pub struct MeetingOptions {
     pub meeting_chat: String,
     pub reactions: bool,
     pub record_automatically: bool,
+    pub facilitator: Option<bool>,
     record_mode: String,
 }
 
@@ -74,7 +76,7 @@ impl OptionWrite {
         }
     }
 
-    fn body(&self) -> Value {
+    pub fn body(&self) -> Value {
         json!({"options": [{"name": self.name, "type": self.kind, "currentValue": self.value, "isRecommended": null}]})
     }
 }
@@ -106,6 +108,17 @@ impl MeetingOptions {
             meeting_chat: text(MEETING_CHAT)?,
             reactions: flag(REACTIONS).unwrap_or(true),
             record_automatically: record_mode == RECORD_ON,
+            facilitator: options
+                .iter()
+                .find(|option| option["name"].as_str() == Some(FACILITATOR))
+                .filter(|option| {
+                    option["isDisabled"].as_bool().or_else(|| {
+                        option["isDisabled"]
+                            .as_str()
+                            .map(|text| text.eq_ignore_ascii_case("true"))
+                    }) != Some(true)
+                })
+                .and_then(|_| flag(FACILITATOR)),
             record_mode,
         })
     }
@@ -141,6 +154,15 @@ impl MeetingOptions {
                 name: REACTIONS,
                 kind: BOOLEAN,
                 value: json!(edited.reactions),
+            });
+        }
+        if let (Some(before), Some(after)) = (self.facilitator, edited.facilitator)
+            && before != after
+        {
+            writes.push(OptionWrite {
+                name: FACILITATOR,
+                kind: BOOLEAN,
+                value: json!(after),
             });
         }
         if (self.attendee_mic, self.attendee_camera)
@@ -295,6 +317,7 @@ mod tests {
         assert!(options.reactions);
         assert!(!options.record_automatically);
         assert_eq!(options.record_mode(), "AutoTranscriptionOnly");
+        assert_eq!(options.facilitator, None);
         assert!(MeetingOptions::from_response(&json!({"options": []})).is_none());
     }
 
@@ -357,5 +380,63 @@ mod tests {
         assert!(write_failed(
             &json!({"success": true, "options": [{"success": false}]})
         ));
+    }
+
+    #[test]
+    fn an_exposed_facilitator_is_read_as_off() {
+        let mut body = response();
+        body["options"].as_array_mut().unwrap().push(option(
+            "IsGroupCopilotEnabled",
+            "Boolean",
+            json!(false),
+        ));
+        let options = MeetingOptions::from_response(&body).unwrap();
+        assert_eq!(options.facilitator, Some(false));
+    }
+
+    #[test]
+    fn a_facilitator_disabled_by_policy_stays_hidden() {
+        let mut body = response();
+        body["options"].as_array_mut().unwrap().push(json!({
+            "name": "IsGroupCopilotEnabled",
+            "type": "Boolean",
+            "currentValue": false,
+            "category": "RecordAndTranscript",
+            "isDisabled": true
+        }));
+        let options = MeetingOptions::from_response(&body).unwrap();
+        assert_eq!(options.facilitator, None);
+    }
+
+    #[test]
+    fn a_facilitator_disabled_as_the_text_true_stays_hidden() {
+        let mut body = response();
+        body["options"].as_array_mut().unwrap().push(json!({
+            "name": "IsGroupCopilotEnabled",
+            "type": "Boolean",
+            "currentValue": false,
+            "category": "RecordAndTranscript",
+            "isDisabled": "true"
+        }));
+        let options = MeetingOptions::from_response(&body).unwrap();
+        assert_eq!(options.facilitator, None);
+    }
+
+    #[test]
+    fn turning_the_facilitator_on_writes_the_boolean() {
+        let mut body = response();
+        body["options"].as_array_mut().unwrap().push(option(
+            "IsGroupCopilotEnabled",
+            "Boolean",
+            json!(false),
+        ));
+        let before = MeetingOptions::from_response(&body).unwrap();
+        let mut edited = before.clone();
+        edited.facilitator = Some(true);
+        let writes = before.changes(&edited);
+        assert_eq!(writes.len(), 1);
+        assert_eq!(writes[0].name, "IsGroupCopilotEnabled");
+        assert_eq!(writes[0].kind, "Boolean");
+        assert_eq!(writes[0].value, json!(true));
     }
 }

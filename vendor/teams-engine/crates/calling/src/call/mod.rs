@@ -29,6 +29,9 @@ mod recovery;
 #[path = "tests/recovery_drive.rs"]
 mod recovery_drive;
 #[cfg(test)]
+#[path = "tests/rename_drive.rs"]
+mod rename_drive;
+#[cfg(test)]
 #[path = "tests/screen_loopback.rs"]
 mod screen_loopback;
 mod setup;
@@ -38,6 +41,9 @@ mod share_takeover;
 mod signaling_loop;
 mod stats;
 mod teardown;
+#[cfg(test)]
+#[path = "tests/together_drive.rs"]
+mod together_drive;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -90,7 +96,7 @@ use crate::captions::{
     parse_caption_message, parse_language_detections,
 };
 use crate::control::{CallCommand, CallControl, CallUpdate, Progress};
-use crate::data_channel::Depacketizer;
+use crate::data_channel::{Depacketizer, packetize};
 use crate::device_watch::{self, Debounce};
 use crate::devices::{self, AppliedDevice, AudioDevice, DeviceChoice, Flow, Reselect};
 use crate::diagnostics::{CallDiagnostics, StatsSample};
@@ -122,14 +128,17 @@ use crate::notices::{
     MUTE_PARTICIPANT_FAILED_NOTICE, MUTED_BY_SOMEONE_NOTICE, NOT_CONNECTED_FOR_VIDEO,
     ON_HOLD_NOTICE, RAISE_HAND_FAILED_NOTICE, REACTION_FAILED_NOTICE, RECORDING_JOIN_FAILED_NOTICE,
     RECORDING_NOT_STARTED_NOTICE, RECORDING_START_FAILED_NOTICE, RECORDING_STOP_FAILED_NOTICE,
-    REMOVE_PARTICIPANT_FAILED_NOTICE, RESUME_FAILED_NOTICE, SHARE_QUEUED_NOTICE,
-    SHARE_REFUSED_NOTICE, SHARE_STOPPED_GROUP_CALL_NOTICE, SHARING_START_NOTICE,
-    SPEAKING_WHILE_MUTED_NOTICE, SPOTLIGHT_FAILED_NOTICE, STOP_SPOTLIGHT_FAILED_NOTICE,
-    TRANSFER_CALL_FAILED_NOTICE, TRANSFER_FAILED_NOTICE, TRANSFER_NOT_ALLOWED_NOTICE,
-    TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE, WHITEBOARD_OPEN_FAILED_NOTICE,
-    WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
+    REMOVE_PARTICIPANT_FAILED_NOTICE, RENAME_FAILED_NOTICE, RESUME_FAILED_NOTICE,
+    SHARE_QUEUED_NOTICE, SHARE_REFUSED_NOTICE, SHARE_STOPPED_GROUP_CALL_NOTICE,
+    SHARING_START_NOTICE, SPEAKING_WHILE_MUTED_NOTICE, SPOTLIGHT_FAILED_NOTICE,
+    STOP_SPOTLIGHT_FAILED_NOTICE, STOP_TOGETHER_FOR_ALL_FAILED_NOTICE,
+    TOGETHER_FOR_ALL_FAILED_NOTICE, TRANSFER_CALL_FAILED_NOTICE, TRANSFER_FAILED_NOTICE,
+    TRANSFER_NOT_ALLOWED_NOTICE, TRANSFERRING_NOTICE, VIDEO_FAILED_NOTICE,
+    WHITEBOARD_OPEN_FAILED_NOTICE, WHITEBOARDS_MEETINGS_ONLY_NOTICE, notice_with_detail,
 };
-use crate::organizer::{Invitee, MeetingCapability, Modality, StateStep, Target, modality_steps};
+use crate::organizer::{
+    Invitee, MeetingCapability, Modality, StateStep, Target, modality_steps, rename_refused,
+};
 use crate::outcome::{embedded_end, failed_participant_count, outcome_summary};
 use crate::push::CallNotification;
 use crate::recording::{Consent, RecordingPlan, RecordingStatus};
@@ -154,6 +163,11 @@ use crate::signaling::{
 use crate::software_audio::{SoftwareAudio, SoftwareAudioPlan};
 use crate::state::{CallSignal, CallState};
 use crate::timeline::{Timeline, TimelineEntry};
+use crate::together::TogetherNews;
+use crate::together::{
+    SeatChange, TOGETHER_BOT_MRI, TOGETHER_DATA_ID, TOGETHER_PANORAMA, parse_together_message,
+    seat_mapping_message, select_scene_message,
+};
 use crate::transfer::{Replacement, TransferEvent, TransferTarget};
 use crate::trouter_events::{
     CallEnd, CallEvent, CallbackLinks, ProgressStatus, callback_tag, classify, decode_body,

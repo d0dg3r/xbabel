@@ -24,6 +24,7 @@ use crate::roster::{MeetingRole, RosterEntry};
 use crate::screen::{ShareKind, SharePicker, ShareSource};
 use crate::signaling::{Callee, MeetingTarget};
 use crate::state::CallState;
+use crate::together::{Seats, TogetherNews};
 use crate::transfer::Replacement;
 use crate::urgent::{Hold, Queued, Urgent};
 use crate::video_frame::{VideoHub, VideoKey, VideoPicture};
@@ -83,6 +84,8 @@ pub enum CallCommand {
         mri: String,
     },
     MuteAll,
+    /// The name this meeting shows for you. Empty brings the own one back.
+    RenameSelf(String),
     Spotlight {
         mri: String,
     },
@@ -145,6 +148,9 @@ pub enum CallCommand {
         title: String,
     },
     MeetingTimer(MeetingTimerAction),
+    /// The address of a scene for together mode, for everyone.
+    ChooseTogetherScene(String),
+    TogetherForAll(bool),
     Hangup,
     EndMeeting,
 }
@@ -262,6 +268,8 @@ pub enum CallUpdate {
     },
     MeetingTenant(String),
     MeetingTimer(MeetingTimerState),
+    TogetherScene(TogetherNews),
+    TogetherSeats(Seats),
     Notice(String),
 }
 

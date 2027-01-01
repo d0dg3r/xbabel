@@ -175,6 +175,7 @@ pub enum CallEvent {
     /// The server refused an admit from the lobby after first accepting the request.
     AdmitFailure(Value),
     UpdateMeetingStatesStatus(Value),
+    ParticipantPropertiesStatus(Value),
     ConversationEnd(Value),
     Rejection(Value),
     RetargetCompletion(Value),
@@ -209,6 +210,9 @@ impl CallEvent {
             CallEvent::UpdateMeetingStatesStatus(_) => {
                 "conversation/updateMeetingStatesStatus".into()
             }
+            CallEvent::ParticipantPropertiesStatus(_) => {
+                "conversation/updateParticipantPropertiesStatus".into()
+            }
             CallEvent::ConversationEnd(_) => "conversation/conversationEnd".into(),
             CallEvent::Rejection(_) => "call/rejection".into(),
             CallEvent::RetargetCompletion(_) => "call/retargetCompletion".into(),
@@ -235,6 +239,9 @@ pub fn classify(path: &str, body: Value) -> Result<(String, CallEvent)> {
         ("conversation", "addParticipantFailure") => CallEvent::AddParticipantFailure(body),
         ("conversation", "admitParticipantFailure") => CallEvent::AdmitFailure(body),
         ("conversation", "updateMeetingStatesStatus") => CallEvent::UpdateMeetingStatesStatus(body),
+        ("conversation", "updateParticipantPropertiesStatus") => {
+            CallEvent::ParticipantPropertiesStatus(body)
+        }
         ("conversation", "conversationEnd") => CallEvent::ConversationEnd(body),
         ("call", "rejection") => CallEvent::Rejection(body),
         ("call", "retargetCompletion") => CallEvent::RetargetCompletion(body),
@@ -684,6 +691,16 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(completed, CallEvent::Transfer(event) if event.succeeded()));
+    }
+
+    #[test]
+    fn a_rename_status_callback_is_the_answer_to_a_changed_name() {
+        let (_, event) = classify(
+            "callAgent/abc/1/conversation/updateParticipantPropertiesStatus/",
+            json!({"operationId": "o"}),
+        )
+        .unwrap();
+        assert!(matches!(event, CallEvent::ParticipantPropertiesStatus(_)));
     }
 
     #[test]

@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
 
 use crate::roster::{AttendeeLimits, MeetingRole};
-use crate::signaling::{Callee, MEETING_MESSAGE_ID, MeetingTarget};
+use crate::signaling::{Callee, MEETING_MESSAGE_ID, MeetingTarget, Participant};
+use crate::together::{TOGETHER_BOT_MRI, TOGETHER_STATE};
 use crate::transfer::Replacement;
 use crate::trouter_events::{CallbackLinks, find_key};
 
@@ -42,6 +43,8 @@ pub struct MeetingCapability {
     pub recorder_option: RecorderOption,
     pub allow_cloud_recording: Option<bool>,
     pub allow_transcription: Option<bool>,
+    /// People may change the name the meeting shows for them.
+    pub renaming: bool,
 }
 
 impl MeetingCapability {
@@ -66,6 +69,9 @@ impl MeetingCapability {
         }
         if let Some(allowed) = capability["allowTranscription"].as_bool() {
             self.allow_transcription = Some(allowed);
+        }
+        if let Some(allowed) = capability["enableParticipantRenaming"].as_bool() {
+            self.renaming = allowed;
         }
         *self != before
     }
@@ -228,6 +234,53 @@ fn mute_body(from: Value, scope: &str, mris: &[String]) -> Value {
     })
 }
 
+/// `sequence_number` is the one of the name you have now. An empty name brings the own one back.
+pub fn rename_body(
+    from: &Participant,
+    name: &str,
+    sequence_number: u64,
+    status_url: &str,
+    operation: &str,
+) -> Value {
+    json!({
+        "from": {
+            "id": from.mri,
+            "endpointId": from.endpoint_id,
+            "participantId": from.participant_id,
+        },
+        "to": [{
+            "id": from.mri,
+            "propertyBag": {
+                "displayNameOverride": {
+                    "sequenceNumber": sequence_number,
+                    "value": {"displayNameOverrideValue": name},
+                },
+            },
+        }],
+        "links": {"updateParticipantPropertiesStatus": status_url},
+        "operationId": operation,
+    })
+}
+
+/// Whether the answer to a changed name says that the server did not take it.
+pub fn rename_refused(answer: &Value) -> bool {
+    answer["participantInfos"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|entry| {
+            let code = entry.pointer("/transactionEnd/code").and_then(|value| {
+                value.as_u64().or_else(|| {
+                    value
+                        .as_f64()
+                        .filter(|number| number.is_finite() && *number >= 0.0)
+                        .map(|number| number.trunc() as u64)
+                })
+            });
+            code.is_some_and(|code| code != 0 && !(200..300).contains(&code))
+        })
+}
+
 pub fn spotlight_body(from: Value, sequence_number: u32, mri: &str, own_mri: &str) -> Value {
     let mut body = json!({
         "from": from,
@@ -243,6 +296,21 @@ pub fn spotlight_body(from: Value, sequence_number: u32, mri: &str, own_mri: &st
         body["to"] = json!([{"id": mri}]);
     }
     body
+}
+
+/// Applies together mode for everyone: a state on the bot that draws it.
+pub fn together_for_all_body(from: Value, sequence_number: u32, own_mri: &str) -> Value {
+    json!({
+        "from": from,
+        "publishedState": {
+            "stateType": TOGETHER_STATE,
+            "level": "user",
+            "content": {"pinningUserMri": own_mri},
+            "sequenceNumber": sequence_number,
+        },
+        "scope": SPECIFIED,
+        "to": [{"id": TOGETHER_BOT_MRI}],
+    })
 }
 
 pub fn lock_body(from: Value, locked: bool, sequence_number: u32) -> Value {
@@ -709,5 +777,31 @@ mod tests {
             vec![StateStep::Publish("attendeeVideoUnrestricted")]
         );
         assert!(modality_steps(Modality::Mic, true, open, &AttendeeLimits::default()).is_empty());
+    }
+
+    #[test]
+    fn the_meeting_says_whether_names_can_be_changed() {
+        let mut capability = MeetingCapability::default();
+        assert!(!capability.renaming);
+        assert!(
+            capability.apply(&json!({"meetingCapability": {"enableParticipantRenaming": true}}))
+        );
+        assert!(capability.renaming);
+        capability.apply(&json!({"meetingCapability": {}}));
+        assert!(capability.renaming);
+    }
+
+    #[test]
+    fn a_refused_name_is_told_from_an_accepted_one() {
+        let answer = |code: i64| {
+            json!({"operationId": "o", "participantInfos": [{
+                "participant": {"id": "8:orgid:me", "key": "displayNameOverride"},
+                "transactionEnd": {"code": code, "subCode": 0, "phrase": ""},
+            }]})
+        };
+        assert!(!rename_refused(&answer(0)));
+        assert!(!rename_refused(&answer(200)));
+        assert!(rename_refused(&answer(403)));
+        assert!(!rename_refused(&json!({})));
     }
 }

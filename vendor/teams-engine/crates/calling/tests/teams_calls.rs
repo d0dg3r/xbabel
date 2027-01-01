@@ -4,12 +4,13 @@
 #[path = "../../chatsvc/tests/contract/mod.rs"]
 mod contract;
 
+use calling::meeting_options::MeetingOptions;
 use calling::meeting_timer::{MeetingTimerState, update_meeting_states_body};
 use calling::organizer::{self, Invitee, Target};
 use calling::signaling::{self, Callee, LeaveReason, Participant};
 use calling::transfer::Replacement;
 use calling::trouter_events::CallbackLinks;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn check(name: &str, body: Value) {
     let fixtures: Value = serde_json::from_str(include_str!("fixtures/teams_calls.json")).unwrap();
@@ -60,6 +61,11 @@ fn a_call_says_what_teams_says() {
         organizer::mute_everyone_body(from(), &everyone),
     );
     let callbacks = CallbackLinks::new("https://trouter.example/v4/f/x/", "call");
+    let status = callbacks.conversation("updateParticipantPropertiesStatus");
+    check(
+        "change the own name in a meeting",
+        organizer::rename_body(&me, "Ada L", 1, &status, "operation"),
+    );
     let target = || Target {
         mri: &bo,
         display_name: "Bo",
@@ -91,4 +97,60 @@ fn a_call_says_what_teams_says() {
     let timer = MeetingTimerState::default();
     let change = update_meeting_states_body(from(), &timer, "https://trouter.example", "operation");
     check("change the meeting timer", change);
+}
+
+#[test]
+fn together_mode_for_everyone_matches_teams() {
+    let me = Participant {
+        mri: "8:orgid:me".into(),
+        display_name: "Ada".into(),
+        endpoint_id: "endpoint".into(),
+        participant_id: "participant".into(),
+        language_id: "en-us".into(),
+    };
+    check(
+        "together mode for everyone",
+        organizer::together_for_all_body(me.wire(), 4, &me.mri),
+    );
+}
+
+#[test]
+fn stopping_together_mode_for_everyone_matches_teams() {
+    let me = Participant {
+        mri: "8:orgid:me".into(),
+        display_name: "Ada".into(),
+        endpoint_id: "endpoint".into(),
+        participant_id: "participant".into(),
+        language_id: "en-us".into(),
+    };
+    check(
+        "stop together mode for everyone",
+        signaling::stop_together_for_all_body(me.wire(), 4),
+    );
+}
+
+#[test]
+fn facilitator_meeting_option_write_matches_teams() {
+    let before = MeetingOptions::from_response(&json!({"options": [
+        {"name": "AutoAdmittedUsers", "type": "List", "currentValue": "EveryoneInCompany"},
+        {"name": "PresenterOption", "type": "List", "currentValue": "Everyone"},
+        {"name": "AttendeeRestrictions", "type": "BitMask", "currentValue": "UnRestricted"},
+        {"name": "AllowMeetingChat", "type": "List", "currentValue": "Enabled"},
+        {"name": "IsGroupCopilotEnabled", "type": "Boolean", "currentValue": false, "isDisabled": false}
+    ]}))
+    .unwrap();
+    let mut enabled = before.clone();
+    enabled.facilitator = Some(true);
+    let enable_writes = before.changes(&enabled);
+    assert_eq!(enable_writes.len(), 1);
+    check(
+        "toggle Facilitator in meeting options",
+        enable_writes[0].body(),
+    );
+    let disable_writes = enabled.changes(&before);
+    assert_eq!(disable_writes.len(), 1);
+    check(
+        "toggle Facilitator in meeting options",
+        disable_writes[0].body(),
+    );
 }

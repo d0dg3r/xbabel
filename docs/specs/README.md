@@ -98,5 +98,6 @@ Current specs:
 - [Mentions and Replies on Today](today-mentions/spec.md)
 - [Upstream Fix Wave](upstream-fix-wave/spec.md) (`done`)
 - [Upstream Next Wave](upstream-next-wave/spec.md) (`done`)
+- [Upstream Meeting Wave](upstream-meeting-wave/spec.md) (`ready-for-human`: owner check 01)
 
 See [docs/agents/issue-tracker.md](../agents/issue-tracker.md) for status conventions.

@@ -37,6 +37,29 @@ pub(super) async fn hangup_call(
     DriveStep::Stop
 }
 
+fn tell_together_bot(s: &mut DriveState, message: &serde_json::Value) -> bool {
+    let bot = s.roster.together_bot().and_then(|bot| bot.data_source);
+    let (Some(bot), Some(channel)) = (bot, &s.current.data_channel) else {
+        return false;
+    };
+    let sequence = s.together_messages as u16;
+    s.together_messages += 1;
+    let bytes = packetize(
+        TOGETHER_DATA_ID,
+        sequence,
+        bot,
+        message.to_string().as_bytes(),
+    );
+    channel.send(&bytes, true).is_ok()
+}
+
+pub(super) fn ask_for_seats(s: &mut DriveState) {
+    let now = Instant::now().into_std();
+    if s.seat_plan.may_ask(now) && tell_together_bot(s, &seat_mapping_message()) {
+        s.seat_plan.note_asked(now);
+    }
+}
+
 pub(super) fn tell_mixer_share(s: &mut DriveState, timeline: &Timeline) {
     let replace_existing = s.share_takeover.should_replace(
         &s.roster,
@@ -1368,6 +1391,20 @@ pub(super) async fn on_command(
                 timeline,
             );
         }
+        Some(CallCommand::RenameSelf(name)) => {
+            let sequence_number = s.roster.name_sequence(&s.own_mri);
+            let result = on_heap(|| {
+                s.remote.signaling.rename_self(
+                    &s.remote.conversation,
+                    &s.remote.participant,
+                    &name,
+                    sequence_number,
+                    &s.links,
+                )
+            })
+            .await;
+            report_organizer_result(result, "rename", RENAME_FAILED_NOTICE, control, timeline);
+        }
         Some(CallCommand::MuteAll) => {
             let others: Vec<String> = s
                 .roster
@@ -1510,6 +1547,7 @@ pub(super) async fn on_command(
             callees,
             group_thread,
         }) => {
+            let only_bot = callees.iter().all(|callee| callee.mri == TOGETHER_BOT_MRI);
             let thread = group_thread.or_else(|| s.meeting_chat.clone());
             let result = on_heap(|| {
                 s.remote.signaling.add_participants(
@@ -1522,6 +1560,10 @@ pub(super) async fn on_command(
                 )
             })
             .await;
+            if only_bot && let Err(error) = &result {
+                timeline.record("together mode bot", error.to_string());
+                return Ok(DriveStep::Next);
+            }
             report_organizer_result(
                 result,
                 "invite",
@@ -1585,6 +1627,37 @@ pub(super) async fn on_command(
                 control.send(CallUpdate::Capability(s.capability));
             }
             control.send(CallUpdate::MeetingOptionsSaved(update));
+        }
+        Some(CallCommand::ChooseTogetherScene(url)) => {
+            let message = select_scene_message(&url, s.together_messages + 1);
+            let sent = tell_together_bot(s, &message);
+            timeline.record("together mode scene", format!("sent {sent}"));
+            if !sent {
+                control.send(CallUpdate::TogetherScene(TogetherNews::SceneRefused));
+            }
+        }
+        Some(CallCommand::TogetherForAll(on)) => {
+            let (signaling, conversation, own) = (
+                &s.remote.signaling,
+                &s.remote.conversation,
+                &s.remote.participant,
+            );
+            let (result, notice) = if on {
+                (
+                    on_heap(|| signaling.together_for_all(conversation, own)).await,
+                    TOGETHER_FOR_ALL_FAILED_NOTICE,
+                )
+            } else {
+                let stopped = on_heap(|| signaling.stop_together_for_all(conversation, own)).await;
+                (stopped.map(|()| 200), STOP_TOGETHER_FOR_ALL_FAILED_NOTICE)
+            };
+            report_organizer_result(
+                result,
+                "together mode for everyone",
+                notice,
+                control,
+                timeline,
+            );
         }
         Some(CallCommand::Spotlight { mri }) => {
             let result = on_heap(|| {
@@ -1856,8 +1929,14 @@ pub(super) async fn on_command(
             control.send(CallUpdate::IncomingVideo(enabled));
         }
         Some(CallCommand::SetVideoWants(wants)) => {
+            let sees_scene = wants
+                .iter()
+                .any(|want| [TOGETHER_BOT_MRI, TOGETHER_PANORAMA].contains(&want.mri.as_str()));
             if s.video.set_wants(wants) {
                 send_receive_change(control, s.video.reselect(&s.roster));
+            }
+            if sees_scene && s.seat_plan.is_empty() {
+                ask_for_seats(s);
             }
         }
         Some(CallCommand::SetShareMotion(on)) => s.local_video.set_motion(on),
